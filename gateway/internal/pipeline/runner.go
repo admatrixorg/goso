@@ -424,6 +424,9 @@ func (r *Runner) actObserve(ctx context.Context, st *State, iter int, reply llm.
 			Connector: conn,
 			Arguments: args,
 		})
+		emitToolEvent(ctx, ToolEvent{
+			Phase: ToolEventCall, ID: call.ID, Name: tool, Connector: conn, Arguments: args,
+		})
 		_, toolSpan := observe.StartSpan(ctx, observe.KindTool, call.Name)
 		var out CallOutcome
 		if gate.Block {
@@ -460,6 +463,10 @@ func (r *Runner) actObserve(ctx context.Context, st *State, iter int, reply llm.
 		if err != nil && content == "" {
 			content = err.Error()
 		}
+		emitToolEvent(ctx, ToolEvent{
+			Phase: ToolEventResult, ID: call.ID, Name: tool, Connector: conn,
+			Result: content, IsError: out.Trace.Status == "error" || out.Trace.Error != "",
+		})
 		st.Traces = append(st.Traces, out.Trace)
 		_, _ = r.Store.AddMessage(store.Message{
 			SessionID: st.SessionID,

@@ -15,7 +15,7 @@ import (
 func goclawDial(t *testing.T, st store.StoreIface) *websocket.Conn {
 	t.Helper()
 	mux := http.NewServeMux()
-	RegisterWS(mux, st, llm.Echo{})
+	RegisterWS(mux, st, llm.Echo{}, nil, nil)
 	u, closer := wsURL(t, mux)
 	t.Cleanup(closer)
 	c, _, err := websocket.DefaultDialer.Dial(u, nil)
@@ -108,6 +108,28 @@ func TestGoClawWS_ChatSendHistory(t *testing.T) {
 	sessions, _ := lp["sessions"].([]any)
 	if len(sessions) != 1 {
 		t.Fatalf("sessions %d", len(sessions))
+	}
+}
+
+func TestEnsureWSSessionRejectsCrossTenantLabel(t *testing.T) {
+	st := store.New()
+	a, err := st.CreateAgent(store.Agent{TenantID: "tenant-a", AgentKey: "desk-a", DisplayName: "Desk A", Model: "echo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.CreateAgent(store.Agent{TenantID: "tenant-b", AgentKey: "desk-b", DisplayName: "Desk B", Model: "echo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := st.CreateSession(store.Session{TenantID: "tenant-a", AgentID: a.ID, Label: "agent:desk-a:ws:direct:conv1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess == nil {
+		t.Fatal("session not created")
+	}
+	if _, err := ensureWSSession(st, b, "agent:desk-a:ws:direct:conv1"); err == nil {
+		t.Fatal("expected cross-tenant session label to be rejected")
 	}
 }
 

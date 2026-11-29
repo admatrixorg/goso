@@ -31,6 +31,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/pipeline"
 	"github.com/mqglobal/goso/gateway/internal/pkgmgr"
 	"github.com/mqglobal/goso/gateway/internal/ratelimit"
+	"github.com/mqglobal/goso/gateway/internal/runhub"
 	"github.com/mqglobal/goso/gateway/internal/secrets"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/store"
@@ -55,7 +56,11 @@ type Status struct {
 // GOSO_E2E_SCRIPTED=1 selects a test-only ToolChat provider (not for production).
 func DefaultProvider() llm.Provider {
 	if envTruthy(os.Getenv("GOSO_E2E_SCRIPTED")) && strings.EqualFold(strings.TrimSpace(os.Getenv("GOSO_ENV")), "test") {
-		return llm.NewE2EScripted()
+		p := llm.NewE2EScripted()
+		if ms, err := strconv.Atoi(strings.TrimSpace(os.Getenv("GOSO_E2E_DELAY_MS"))); err == nil && ms > 0 {
+			p.E2EDelay = time.Duration(ms) * time.Millisecond
+		}
+		return p
 	}
 	return llm.NewRegistry().Preferred()
 }
@@ -169,7 +174,7 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 		LLM:  llm.NewRegistry(), Pairing: pairing, Channels: chMgr, APIKeys: apikey.Default(),
 		Tenants: tenants, TTS: wireMedia(st),
 	}).(*http.ServeMux)
-	httpapi.RegisterWS(mux, st, provider)
+	httpapi.RegisterWS(mux, st, provider, rt, runhub.New(runhub.DefaultQueueCapacity))
 	rt.CronFire = httpapi.FireSessionChat(rt, st, provider, meter)
 	obs.SetWsUp(true)
 	observe.DBTraceSource = func(tenantID string, limit, offset int) ([]map[string]any, int) {
