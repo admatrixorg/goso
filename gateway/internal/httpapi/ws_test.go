@@ -25,7 +25,7 @@ func wsURL(t *testing.T, h http.Handler) (string, func()) {
 func TestWS_PingPongAndChat(t *testing.T) {
 	st := store.New()
 	mux := http.NewServeMux()
-	RegisterWS(mux, st, llm.Echo{})
+	RegisterWS(mux, st, llm.Echo{}, nil, nil)
 	u, closer := wsURL(t, mux)
 	t.Cleanup(closer)
 
@@ -97,7 +97,7 @@ func TestWS_ChatRejectedWhenTenantDeactivated(t *testing.T) {
 
 	st := store.New()
 	mux := http.NewServeMux()
-	RegisterWS(mux, st, llm.Echo{})
+	RegisterWS(mux, st, llm.Echo{}, nil, nil)
 	u, closer := wsURL(t, mux)
 	t.Cleanup(closer)
 	hdr := http.Header{}
@@ -123,7 +123,7 @@ func TestWS_ChatRejectedWhenTenantDeactivated(t *testing.T) {
 
 func TestWS_NotEchoOnlyPlainText(t *testing.T) {
 	mux := http.NewServeMux()
-	RegisterWS(mux, store.New(), llm.Echo{})
+	RegisterWS(mux, store.New(), llm.Echo{}, nil, nil)
 	u, closer := wsURL(t, mux)
 	t.Cleanup(closer)
 	c, _, err := websocket.DefaultDialer.Dial(u, nil)
@@ -149,7 +149,7 @@ func TestWS_NotEchoOnlyPlainText(t *testing.T) {
 func TestWS_OriginAllowlist(t *testing.T) {
 	t.Setenv("GOSO_WS_ORIGINS", "https://allowed.example")
 	mux := http.NewServeMux()
-	RegisterWS(mux, store.New(), llm.Echo{})
+	RegisterWS(mux, store.New(), llm.Echo{}, nil, nil)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	u := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws"
@@ -171,7 +171,7 @@ func TestWS_OriginAllowlist(t *testing.T) {
 
 func TestWS_ReadLimit(t *testing.T) {
 	mux := http.NewServeMux()
-	RegisterWS(mux, store.New(), llm.Echo{})
+	RegisterWS(mux, store.New(), llm.Echo{}, nil, nil)
 	u, closer := wsURL(t, mux)
 	t.Cleanup(closer)
 	c, _, err := websocket.DefaultDialer.Dial(u, nil)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Scripted is a test/e2e ToolChat provider that returns canned Replies in order.
@@ -14,6 +15,9 @@ type Scripted struct {
 	Replies    []Reply
 	RepeatLast bool
 	E2E        bool
+	// E2EDelay holds the turn open after the tool result so UI tests can
+	// observe the streamed tool card before the run completes.
+	E2EDelay time.Duration
 
 	mu            sync.Mutex
 	turn          int
@@ -58,6 +62,9 @@ func (s *Scripted) ChatTools(_ context.Context, messages []Message, tools []Tool
 		if s.turn == 1 {
 			return e2eFirst(messages, tools), nil
 		}
+		if s.E2EDelay > 0 {
+			time.Sleep(s.E2EDelay)
+		}
 		return Reply{Text: "ok"}, nil
 	}
 
@@ -87,10 +94,17 @@ func e2eFirst(messages []Message, tools []ToolSpec) Reply {
 	}
 	name := "contact_search"
 	conn := ""
-	for _, t := range tools {
-		if strings.Contains(t.Name, "contact_search") {
-			name = t.Name
-			conn = t.Connector
+	// Prefer a builtin that is always advertised so the E2E turn exercises the
+	// real tool loop without needing a connector fixture.
+	for _, want := range []string{"datetime", "contact_search"} {
+		for _, t := range tools {
+			if strings.HasSuffix(t.Name, want) || strings.Contains(t.Name, want) {
+				name = t.Name
+				conn = t.Connector
+				break
+			}
+		}
+		if conn != "" || name == "datetime" {
 			break
 		}
 	}

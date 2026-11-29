@@ -5,41 +5,80 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/mqglobal/goso/gateway/internal/agent"
 	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/pipeline"
+	"github.com/mqglobal/goso/gateway/internal/runhub"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
-func handleGoClawChat(ctx context.Context, conn *websocket.Conn, st store.StoreIface, provider llm.Provider, req goclawReq) error {
+func handleGoClawChat(ctx context.Context, w *wsWriter, st store.StoreIface, provider llm.Provider, rt *agent.Runtime, hub *runhub.Hub, req goclawReq) error {
 	switch req.Method {
 	case "chat.send":
-		return goclawChatSend(ctx, conn, st, provider, req)
+		return goclawChatSend(ctx, w, st, provider, rt, hub, req)
 	case "chat.history":
-		return goclawChatHistory(conn, st, req)
+		return goclawChatHistory(w, st, req, wsScopeTenant(wsStateFromCtx(ctx)))
 	case "chat.abort":
-		return writeGoClaw(conn, req.ID, map[string]any{"cancelled": true, "aborted": false})
+		var p struct {
+			SessionKey string `json:"sessionKey"`
+		}
+		if len(req.Params) > 0 {
+			_ = json.Unmarshal(req.Params, &p)
+		}
+		key := strings.TrimSpace(p.SessionKey)
+		var runID string
+		ok := false
+		if hub != nil {
+			runID, ok = hub.Abort(key)
+		}
+		return writeGoClaw(w, req.ID, map[string]any{"cancelled": ok, "aborted": ok, "runId": runID})
 	case "chat.session.status":
-		return writeGoClaw(conn, req.ID, map[string]any{"isRunning": false})
+		var p struct {
+			SessionKey string `json:"sessionKey"`
+		}
+		if len(req.Params) > 0 {
+			_ = json.Unmarshal(req.Params, &p)
+		}
+		status := runhub.Status{}
+		if hub != nil {
+			status = hub.Status(strings.TrimSpace(p.SessionKey))
+		}
+		return writeGoClaw(w, req.ID, map[string]any{
+			"isRunning": status.Running, "runId": status.RunID, "queued": status.Queued,
+		})
 	case "sessions.list":
-		return goclawSessionsList(conn, st, req, wsScopeTenant(wsStateFromCtx(ctx)))
+		return goclawSessionsList(w, st, req, wsScopeTenant(wsStateFromCtx(ctx)))
 	case "sessions.delete":
-		return goclawSessionsDelete(conn, st, req)
+		return goclawSessionsDelete(w, st, req, wsScopeTenant(wsStateFromCtx(ctx)))
 	case "teams.tasks.active-by-session":
-		return writeGoClaw(conn, req.ID, map[string]any{"tasks": []any{}})
+		return writeGoClaw(w, req.ID, map[string]any{"tasks": []any{}})
 	default:
-		return writeGoClawErr(conn, req.ID, "NOT_IMPLEMENTED", req.Method+" is not implemented on GOSO WS")
+		return writeGoClawErr(w, req.ID, "NOT_IMPLEMENTED", req.Method+" is not implemented on GOSO WS")
 	}
 }
 
-func writeGoClawEvent(conn *websocket.Conn, event string, payload any) error {
-	return conn.WriteJSON(map[string]any{"type": "event", "event": event, "payload": payload})
+func writeGoClawEvent(target any, event string, payload any) error {
+	frame := map[string]any{"type": "event", "event": event, "payload": payload}
+	switch t := target.(type) {
+	case *wsWriter:
+		return t.json(frame)
+	case *websocket.Conn:
+		if w := writerFor(t); w != nil {
+			return w.json(frame)
+		}
+		return t.WriteJSON(frame)
+	default:
+		return fmt.Errorf("writeGoClawEvent: unsupported target %T", target)
+	}
 }
 
-func emitAgentEvent(conn *websocket.Conn, typ, agentKey, runID, sessionKey string, payload any) error {
+func emitAgentEvent(w *wsWriter, typ, agentKey, runID, sessionKey string, payload any) error {
 	body := map[string]any{
 		"type":       typ,
 		"agentId":    agentKey,
@@ -50,7 +89,7 @@ func emitAgentEvent(conn *websocket.Conn, typ, agentKey, runID, sessionKey strin
 	if payload != nil {
 		body["payload"] = payload
 	}
-	return writeGoClawEvent(conn, "agent", body)
+	return writeGoClawEvent(w, "agent", body)
 }
 
 func findAgentByIDOrKey(st store.StoreIface, idOrKey, tid string) *store.Agent {
@@ -84,6 +123,9 @@ func sessionByLabel(st store.StoreIface, label string) *store.Session {
 
 func ensureWSSession(st store.StoreIface, agent *store.Agent, sessionKey string) (*store.Session, error) {
 	if sess := sessionByLabel(st, sessionKey); sess != nil {
+		if !store.SameTenant(sess.TenantID, agent.TenantID) {
+			return nil, fmt.Errorf("session key belongs to another tenant")
+		}
 		return sess, nil
 	}
 	return st.CreateSession(store.Session{
@@ -93,7 +135,19 @@ func ensureWSSession(st store.StoreIface, agent *store.Agent, sessionKey string)
 	})
 }
 
-func goclawChatSend(ctx context.Context, conn *websocket.Conn, st store.StoreIface, provider llm.Provider, req goclawReq) error {
+// eventAgentID is the identifier the Control Plane parses out of
+// "agent:<id>:<scope>" session keys, so run events must carry the same value.
+func eventAgentID(agent *store.Agent) string {
+	if agent == nil {
+		return ""
+	}
+	if id := strings.TrimSpace(agent.ID); id != "" {
+		return id
+	}
+	return agent.AgentKey
+}
+
+func goclawChatSend(ctx context.Context, w *wsWriter, st store.StoreIface, provider llm.Provider, rt *agent.Runtime, hub *runhub.Hub, req goclawReq) error {
 	var p struct {
 		Message    string `json:"message"`
 		AgentID    string `json:"agentId"`
@@ -106,37 +160,93 @@ func goclawChatSend(ctx context.Context, conn *websocket.Conn, st store.StoreIfa
 	p.AgentID = strings.TrimSpace(p.AgentID)
 	p.SessionKey = strings.TrimSpace(p.SessionKey)
 	if p.Message == "" {
-		return writeGoClawErr(conn, req.ID, "INVALID_REQUEST", "message is required")
+		return writeGoClawErr(w, req.ID, "INVALID_REQUEST", "message is required")
 	}
 	if p.SessionKey == "" {
-		return writeGoClawErr(conn, req.ID, "INVALID_REQUEST", "sessionKey is required")
+		return writeGoClawErr(w, req.ID, "INVALID_REQUEST", "sessionKey is required")
 	}
 	if p.AgentID == "" {
 		if parts := strings.Split(p.SessionKey, ":"); len(parts) >= 2 && parts[0] == "agent" {
 			p.AgentID = parts[1]
 		}
 	}
-	agent := findAgentByIDOrKey(st, p.AgentID, wsIdentityTenant(wsStateFromCtx(ctx)))
-	if agent == nil {
-		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "agent not found")
+	ag := findAgentByIDOrKey(st, p.AgentID, wsIdentityTenant(wsStateFromCtx(ctx)))
+	if ag == nil {
+		return writeGoClawErr(w, req.ID, "NOT_FOUND", "agent not found")
 	}
-	if !agent.Enabled {
-		return writeGoClawErr(conn, req.ID, "INVALID_REQUEST", "agent is disabled")
+	if !ag.Enabled {
+		return writeGoClawErr(w, req.ID, "INVALID_REQUEST", "agent is disabled")
 	}
-	sess, err := ensureWSSession(st, agent, p.SessionKey)
+	sess, err := ensureWSSession(st, ag, p.SessionKey)
 	if err != nil || sess == nil {
 		msg := "session create failed"
 		if err != nil {
 			msg = err.Error()
 		}
-		return writeGoClawErr(conn, req.ID, "INTERNAL", msg)
+		return writeGoClawErr(w, req.ID, "INTERNAL", msg)
 	}
-	if _, err := st.AddMessage(store.Message{SessionID: sess.ID, Role: "user", Content: p.Message, AgentID: agent.ID}); err != nil {
-		return writeGoClawErr(conn, req.ID, "INTERNAL", err.Error())
+	if rt == nil || hub == nil {
+		return goclawChatSendLegacy(ctx, w, st, provider, ag, sess, p.SessionKey, p.Message, req)
+	}
+
+	runID := fmt.Sprintf("run-%d", time.Now().UnixNano())
+	agentKey := eventAgentID(ag)
+	sessionKey := p.SessionKey
+	queued, err := hub.Submit(ctx, sessionKey, runID, func(runCtx context.Context) {
+		runCtx = pipeline.WithToolEventSink(runCtx, func(ev pipeline.ToolEvent) {
+			switch ev.Phase {
+			case pipeline.ToolEventCall:
+				_ = emitAgentEvent(w, "activity", agentKey, runID, sessionKey, map[string]any{"phase": "tool", "tool": ev.Name})
+				_ = emitAgentEvent(w, "tool.call", agentKey, runID, sessionKey, map[string]any{
+					"id": ev.ID, "name": ev.Name, "arguments": ev.Arguments,
+				})
+			case pipeline.ToolEventResult:
+				_ = emitAgentEvent(w, "tool.result", agentKey, runID, sessionKey, map[string]any{
+					"id": ev.ID, "result": ev.Result, "is_error": ev.IsError,
+				})
+			}
+		})
+		_ = emitAgentEvent(w, "run.started", agentKey, runID, sessionKey, nil)
+		_ = emitAgentEvent(w, "activity", agentKey, runID, sessionKey, map[string]any{"phase": "thinking"})
+		res, chatErr := rt.ChatWithTurn(runCtx, sess.ID, p.Message, "", false, agent.ChatTurn{}, func(delta string) {
+			if strings.TrimSpace(delta) == "" {
+				return
+			}
+			_ = emitAgentEvent(w, "chunk", agentKey, runID, sessionKey, map[string]any{"content": delta})
+		})
+		switch {
+		case runCtx.Err() != nil:
+			_ = emitAgentEvent(w, "run.cancelled", agentKey, runID, sessionKey, nil)
+		case chatErr != nil:
+			_ = emitAgentEvent(w, "run.failed", agentKey, runID, sessionKey, map[string]any{"error": chatErr.Error()})
+		default:
+			content := ""
+			if res != nil {
+				content = res.Reply
+			}
+			_ = emitAgentEvent(w, "run.completed", agentKey, runID, sessionKey, map[string]any{"content": content})
+		}
+	})
+	if err != nil {
+		if errors.Is(err, runhub.ErrQueueFull) {
+			return writeGoClawErr(w, req.ID, "QUEUE_FULL", "too many queued turns for this session")
+		}
+		return writeGoClawErr(w, req.ID, "INTERNAL", err.Error())
+	}
+	return writeGoClaw(w, req.ID, map[string]any{"runId": runID, "queued": queued})
+}
+
+// goclawChatSendLegacy is the previous raw-LLM path: one LLM call with the
+// agent instructions and session history, no tools, no memory. It stays for
+// gateways that wire no agent runtime (bridge/desktop) so behaviour does not
+// change there.
+func goclawChatSendLegacy(ctx context.Context, w *wsWriter, st store.StoreIface, provider llm.Provider, agent *store.Agent, sess *store.Session, sessionKey, message string, req goclawReq) error {
+	if _, err := st.AddMessage(store.Message{SessionID: sess.ID, Role: "user", Content: message, AgentID: agent.ID}); err != nil {
+		return writeGoClawErr(w, req.ID, "INTERNAL", err.Error())
 	}
 	resolved, rerr := llm.Resolve(st, agent.LLMProvider, agent.Model, provider)
 	if rerr != nil {
-		return writeGoClawErr(conn, req.ID, "INVALID_REQUEST", rerr.Error())
+		return writeGoClawErr(w, req.ID, "INVALID_REQUEST", rerr.Error())
 	}
 	history, _ := st.ListMessages(sess.ID)
 	msgs := make([]llm.Message, 0, len(history)+1)
@@ -152,7 +262,8 @@ func goclawChatSend(ctx context.Context, conn *websocket.Conn, st store.StoreIfa
 		}
 	}
 	runID := fmt.Sprintf("run-%d", time.Now().UnixNano())
-	if err := emitAgentEvent(conn, "run.started", agent.AgentKey, runID, p.SessionKey, nil); err != nil {
+	agentKey := eventAgentID(agent)
+	if err := emitAgentEvent(w, "run.started", agentKey, runID, sessionKey, nil); err != nil {
 		return err
 	}
 	if ctx == nil {
@@ -164,22 +275,22 @@ func goclawChatSend(ctx context.Context, conn *websocket.Conn, st store.StoreIfa
 		if strings.TrimSpace(delta) == "" {
 			return
 		}
-		_ = emitAgentEvent(conn, "chunk", agent.AgentKey, runID, p.SessionKey, map[string]any{"content": delta})
+		_ = emitAgentEvent(w, "chunk", agentKey, runID, sessionKey, map[string]any{"content": delta})
 	})
 	if chatErr != nil {
-		_ = emitAgentEvent(conn, "run.failed", agent.AgentKey, runID, p.SessionKey, map[string]any{"error": chatErr.Error()})
-		return writeGoClawErr(conn, req.ID, "LLM_ERROR", chatErr.Error())
+		_ = emitAgentEvent(w, "run.failed", agentKey, runID, sessionKey, map[string]any{"error": chatErr.Error()})
+		return writeGoClawErr(w, req.ID, "LLM_ERROR", chatErr.Error())
 	}
 	if _, err := st.AddMessage(store.Message{SessionID: sess.ID, Role: "assistant", Content: reply, AgentID: agent.ID, Model: agent.Model, Provider: agent.LLMProvider}); err != nil {
-		return writeGoClawErr(conn, req.ID, "INTERNAL", err.Error())
+		return writeGoClawErr(w, req.ID, "INTERNAL", err.Error())
 	}
-	if err := emitAgentEvent(conn, "run.completed", agent.AgentKey, runID, p.SessionKey, nil); err != nil {
+	if err := emitAgentEvent(w, "run.completed", agentKey, runID, sessionKey, nil); err != nil {
 		return err
 	}
-	return writeGoClaw(conn, req.ID, map[string]any{"runId": runID, "content": reply})
+	return writeGoClaw(w, req.ID, map[string]any{"runId": runID, "content": reply})
 }
 
-func goclawChatHistory(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func goclawChatHistory(w *wsWriter, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		SessionKey string `json:"sessionKey"`
 	}
@@ -187,6 +298,9 @@ func goclawChatHistory(conn *websocket.Conn, st store.StoreIface, req goclawReq)
 		_ = json.Unmarshal(req.Params, &p)
 	}
 	sess := sessionByLabel(st, strings.TrimSpace(p.SessionKey))
+	if sess != nil && tid != "" && !store.SameTenant(sess.TenantID, tid) {
+		return writeGoClawErr(w, req.ID, "NOT_FOUND", "session not found")
+	}
 	out := make([]map[string]any, 0)
 	if sess != nil {
 		msgs, _ := st.ListMessages(sess.ID)
@@ -201,10 +315,10 @@ func goclawChatHistory(conn *websocket.Conn, st store.StoreIface, req goclawReq)
 			})
 		}
 	}
-	return writeGoClaw(conn, req.ID, map[string]any{"messages": out})
+	return writeGoClaw(w, req.ID, map[string]any{"messages": out})
 }
 
-func goclawSessionsList(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
+func goclawSessionsList(w *wsWriter, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		AgentID string `json:"agentId"`
 		Channel string `json:"channel"`
@@ -213,16 +327,32 @@ func goclawSessionsList(conn *websocket.Conn, st store.StoreIface, req goclawReq
 		_ = json.Unmarshal(req.Params, &p)
 	}
 	agent := findAgentByIDOrKey(st, p.AgentID, tid)
-	prefix := ""
+	// Accept both the row id and the agent key as the session-key agent
+	// segment: the Control Plane builds keys from the id, older callers used
+	// the key.
+	prefixes := make([]string, 0, 2)
+	addPrefix := func(v string) {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return
+		}
+		for _, p := range prefixes {
+			if p == "agent:"+v+":" {
+				return
+			}
+		}
+		prefixes = append(prefixes, "agent:"+v+":")
+	}
 	if agent != nil {
-		prefix = "agent:" + agent.AgentKey + ":"
-	} else if strings.TrimSpace(p.AgentID) != "" {
-		prefix = "agent:" + strings.TrimSpace(p.AgentID) + ":"
+		addPrefix(agent.ID)
+		addPrefix(agent.AgentKey)
+	} else {
+		addPrefix(p.AgentID)
 	}
 	wantWS := strings.TrimSpace(p.Channel) == "" || p.Channel == "ws"
 	sessions := make([]map[string]any, 0)
 	if st == nil {
-		return writeGoClaw(conn, req.ID, map[string]any{"sessions": sessions})
+		return writeGoClaw(w, req.ID, map[string]any{"sessions": sessions})
 	}
 	for _, s := range st.ListSessions() {
 		if s == nil || s.Label == "" {
@@ -231,8 +361,17 @@ func goclawSessionsList(conn *websocket.Conn, st store.StoreIface, req goclawReq
 		if tid != "" && !store.SameTenant(s.TenantID, tid) {
 			continue
 		}
-		if prefix != "" && !strings.HasPrefix(s.Label, prefix) {
-			continue
+		if len(prefixes) > 0 {
+			match := false
+			for _, pfx := range prefixes {
+				if strings.HasPrefix(s.Label, pfx) {
+					match = true
+					break
+				}
+			}
+			if !match {
+				continue
+			}
 		}
 		if wantWS && !strings.Contains(s.Label, ":ws:") && !strings.HasPrefix(s.Label, "ws:") {
 			continue
@@ -275,10 +414,10 @@ func goclawSessionsList(conn *websocket.Conn, st store.StoreIface, req goclawReq
 		}
 		sessions = append(sessions, item)
 	}
-	return writeGoClaw(conn, req.ID, map[string]any{"sessions": sessions})
+	return writeGoClaw(w, req.ID, map[string]any{"sessions": sessions})
 }
 
-func goclawSessionsDelete(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func goclawSessionsDelete(w *wsWriter, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		Key string `json:"key"`
 	}
@@ -286,11 +425,11 @@ func goclawSessionsDelete(conn *websocket.Conn, st store.StoreIface, req goclawR
 		_ = json.Unmarshal(req.Params, &p)
 	}
 	sess := sessionByLabel(st, strings.TrimSpace(p.Key))
-	if sess == nil {
-		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "session not found")
+	if sess == nil || (tid != "" && !store.SameTenant(sess.TenantID, tid)) {
+		return writeGoClawErr(w, req.ID, "NOT_FOUND", "session not found")
 	}
 	if err := st.DeleteSession(sess.ID); err != nil {
-		return writeGoClawErr(conn, req.ID, "INTERNAL", err.Error())
+		return writeGoClawErr(w, req.ID, "INTERNAL", err.Error())
 	}
-	return writeGoClaw(conn, req.ID, map[string]any{"ok": true})
+	return writeGoClaw(w, req.ID, map[string]any{"ok": true})
 }

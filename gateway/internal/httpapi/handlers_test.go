@@ -24,7 +24,7 @@ func newTestServer() (*store.Store, http.Handler) {
 	config.ResetOverlay()
 	st := store.New()
 	mux := Router(st, "0.1.0").(*http.ServeMux)
-	RegisterWS(mux, st, llm.Echo{})
+	RegisterWS(mux, st, llm.Echo{}, nil, nil)
 	return st, mux
 }
 

@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 
 	"github.com/gorilla/websocket"
+	"github.com/mqglobal/goso/gateway/internal/agent"
 	"github.com/mqglobal/goso/gateway/internal/auth"
 	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/runhub"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/store"
 	"github.com/mqglobal/goso/gateway/internal/tenant"
@@ -35,18 +38,36 @@ type goclawRes struct {
 	Error   *goclawErr `json:"error,omitempty"`
 }
 
-func writeGoClaw(conn *websocket.Conn, id string, payload any) error {
-	return conn.WriteJSON(goclawRes{Type: "res", ID: id, OK: true, Payload: payload})
+// writeGoClaw writes one response. target is either the legacy
+// *websocket.Conn used by the older handlers or the mutex-guarded *wsWriter.
+// The type switch keeps the legacy call sites intact while guaranteeing that
+// async agent events and synchronous responses never race on the socket.
+func writeGoClaw(target any, id string, payload any) error {
+	return writeGoClawRes(target, goclawRes{Type: "res", ID: id, OK: true, Payload: payload})
 }
 
-func writeGoClawErr(conn *websocket.Conn, id, code, msg string) error {
-	return conn.WriteJSON(goclawRes{Type: "res", ID: id, OK: false, Error: &goclawErr{Code: code, Message: msg}})
+func writeGoClawErr(target any, id, code, msg string) error {
+	return writeGoClawRes(target, goclawRes{Type: "res", ID: id, OK: false, Error: &goclawErr{Code: code, Message: msg}})
 }
 
-func handleGoClawReq(ctx context.Context, conn *websocket.Conn, st store.StoreIface, provider llm.Provider, raw []byte, authed bool, state *wsConnState) (bool, error) {
+func writeGoClawRes(target any, res goclawRes) error {
+	switch t := target.(type) {
+	case *wsWriter:
+		return t.json(res)
+	case *websocket.Conn:
+		if w := writerFor(t); w != nil {
+			return w.json(res)
+		}
+		return t.WriteJSON(res)
+	default:
+		return fmt.Errorf("writeGoClaw: unsupported target %T", target)
+	}
+}
+
+func handleGoClawReq(ctx context.Context, conn *websocket.Conn, w *wsWriter, st store.StoreIface, provider llm.Provider, rt *agent.Runtime, hub *runhub.Hub, raw []byte, authed bool, state *wsConnState) (bool, error) {
 	var req goclawReq
 	if err := json.Unmarshal(raw, &req); err != nil {
-		return authed, conn.WriteJSON(goclawRes{Type: "res", OK: false, Error: &goclawErr{Code: "INVALID_JSON", Message: "invalid json"}})
+		return authed, w.json(goclawRes{Type: "res", OK: false, Error: &goclawErr{Code: "INVALID_JSON", Message: "invalid json"}})
 	}
 	if req.Method != "connect" && !authed {
 		return false, writeGoClawErr(conn, req.ID, "UNAUTHORIZED", "connect first")
@@ -139,7 +160,7 @@ func handleGoClawReq(ctx context.Context, conn *websocket.Conn, st store.StoreIf
 	case "teams.list", "teams.get", "teams.create", "teams.update", "teams.delete", "teams.members.add", "teams.members.remove", "teams.tasks.list", "teams.tasks.create", "teams.tasks.update", "config.get", "config.patch", "config.apply", "config.defaults", "skills.list", "skills.get", "exec.approval.list", "exec.approval.approve", "exec.approval.deny", "usage.get", "usage.summary", "pairing.list", "pairing.approve", "pairing.deny", "pairing.revoke", "logs.tail", "sessions.patch", "sessions.reset", "agents.links.list", "agents.links.create", "agents.links.update", "agents.links.delete", "cron.update", "chat.behavior.preview":
 		return authed, handleGoClawMore(conn, st, req, wsIdentity(state))
 	case "chat.send", "chat.history", "chat.abort", "chat.session.status", "sessions.list", "sessions.delete", "teams.tasks.active-by-session":
-		return authed, handleGoClawChat(ctx, conn, st, provider, req)
+		return authed, handleGoClawChat(ctx, w, st, provider, rt, hub, req)
 	default:
 		return authed, writeGoClawErr(conn, req.ID, "NOT_IMPLEMENTED", req.Method+" is not implemented on GOSO WS")
 	}
