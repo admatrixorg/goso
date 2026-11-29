@@ -269,6 +269,44 @@ func TestStore_ConnectorAndLink(t *testing.T) {
 	}
 }
 
+func TestStore_ConnectorTenant(t *testing.T) {
+	s := New()
+	c, err := s.CreateConnector(ConnectorRecord{Name: "no-tenant"})
+	if err != nil {
+		t.Fatalf("CreateConnector: %v", err)
+	}
+	if c.TenantID != DefaultTenant {
+		t.Fatalf("returned tenant %q", c.TenantID)
+	}
+	got, err := s.GetConnector("no-tenant")
+	if err != nil || got.TenantID != DefaultTenant {
+		t.Fatalf("GetConnector %v %+v", err, got)
+	}
+	for _, rec := range []ConnectorRecord{{Name: "c-a", TenantID: "a"}, {Name: "c-b", TenantID: "b"}} {
+		if _, err := s.CreateConnector(rec); err != nil {
+			t.Fatalf("CreateConnector %s: %v", rec.Name, err)
+		}
+	}
+	a := s.ListConnectorsForTenant("a")
+	if len(a) != 1 || a[0].Name != "c-a" {
+		t.Fatalf("tenant a: %+v", a)
+	}
+	all := s.ListConnectors()
+	if len(all) != 3 {
+		t.Fatalf("all connectors: %d", len(all))
+	}
+	seen := map[string]bool{}
+	for _, rec := range all {
+		seen[rec.Name] = true
+	}
+	if !seen["c-a"] || !seen["c-b"] {
+		t.Fatalf("all connectors missing c-a/c-b: %+v", seen)
+	}
+	if def := s.ListConnectorsForTenant(""); len(def) != 1 || def[0].Name != "no-tenant" {
+		t.Fatalf("default tenant: %+v", def)
+	}
+}
+
 func TestStore_ToolFlagsDefaultOff(t *testing.T) {
 	s := New()
 	if s.GetToolFlag("web_search") {

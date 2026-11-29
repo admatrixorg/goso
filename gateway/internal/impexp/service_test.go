@@ -255,6 +255,113 @@ func TestImportRejectsMissingSchema(t *testing.T) {
 	}
 }
 
+func TestCatalogConnectorTenantIsolation(t *testing.T) {
+	st := store.New()
+	svc := New(st)
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "crm", TenantID: "alpha", Transport: "http", Endpoint: "http://127.0.0.1:9"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "beta-crm", TenantID: "beta", Transport: "http", Endpoint: "http://127.0.0.1:10"}); err != nil {
+		t.Fatal(err)
+	}
+	cat := svc.Catalog("beta")
+	if len(cat.MCP) != 1 || cat.MCP[0].Name != "beta-crm" {
+		t.Fatalf("beta catalog %+v", cat.MCP)
+	}
+}
+
+func TestExportConnectorTenantIsolation(t *testing.T) {
+	st := store.New()
+	svc := New(st)
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "crm", TenantID: "alpha", Transport: "http", Endpoint: "http://127.0.0.1:9"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "beta-crm", TenantID: "beta", Transport: "http", Endpoint: "http://127.0.0.1:10"}); err != nil {
+		t.Fatal(err)
+	}
+	job, err := svc.Export("beta", Selection{MCPNames: []string{"crm", "beta-crm"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(job.Archive.MCP) != 1 || job.Archive.MCP[0].Name != "beta-crm" {
+		t.Fatalf("beta export %+v", job.Archive.MCP)
+	}
+}
+
+func TestImportCrossTenantConnectorRenames(t *testing.T) {
+	st := store.New()
+	svc := New(st)
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "crm", TenantID: "alpha", Transport: "http", Endpoint: "http://alpha", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	arch := mustJSON(t, Archive{
+		Schema: Schema, SchemaVersion: SchemaVersion,
+		MCP: []MCPItem{{Name: "crm", Transport: "http", Endpoint: "http://beta", Enabled: true}},
+	})
+
+	prev, err := svc.Preview("beta", arch)
+	if err != nil || !prev.Valid {
+		t.Fatalf("preview %v %+v", err, prev)
+	}
+	for _, c := range prev.Conflicts {
+		if c.Kind == "mcp" {
+			t.Fatalf("cross-tenant mcp conflict leaked %+v", c)
+		}
+	}
+
+	imp, err := svc.Import("beta", arch, ConflictOverwrite, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(imp.Report.Renamed) != 1 || imp.Report.Renamed[0].Kind != "mcp" || imp.Report.Renamed[0].Detail != "crm" {
+		t.Fatalf("renamed %+v", imp.Report.Renamed)
+	}
+	if len(imp.Report.Overwritten) != 0 {
+		t.Fatalf("overwritten %+v", imp.Report.Overwritten)
+	}
+
+	alpha, err := st.GetConnector("crm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alpha.TenantID != "alpha" || alpha.Endpoint != "http://alpha" {
+		t.Fatalf("alpha connector mutated %+v", alpha)
+	}
+
+	mine := st.ListConnectorsForTenant("beta")
+	if len(mine) != 1 {
+		t.Fatalf("beta connectors %+v", mine)
+	}
+	if mine[0].Name != imp.Report.Renamed[0].Name || mine[0].Name == "crm" {
+		t.Fatalf("beta renamed %+v", mine[0])
+	}
+	if mine[0].TenantID != "beta" || mine[0].Endpoint != "http://beta" {
+		t.Fatalf("beta connector %+v", mine[0])
+	}
+}
+
+func TestImportSameTenantConnectorOverwrite(t *testing.T) {
+	st := store.New()
+	svc := New(st)
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "crm", TenantID: "alpha", Transport: "http", Endpoint: "http://old", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	arch := mustJSON(t, Archive{
+		Schema: Schema, SchemaVersion: SchemaVersion,
+		MCP: []MCPItem{{Name: "crm", Transport: "http", Endpoint: "http://new", Enabled: true}},
+	})
+	imp, err := svc.Import("alpha", arch, ConflictOverwrite, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(imp.Report.Overwritten) != 1 || len(imp.Report.Renamed) != 0 {
+		t.Fatalf("report %+v", imp.Report)
+	}
+	if mine := st.ListConnectorsForTenant("alpha"); len(mine) != 1 || mine[0].Endpoint != "http://new" {
+		t.Fatalf("alpha connectors %+v", mine)
+	}
+}
+
 func mustJSON(t *testing.T, a Archive) []byte {
 	t.Helper()
 	StripArchive(&a)

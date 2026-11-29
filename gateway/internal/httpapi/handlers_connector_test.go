@@ -147,3 +147,75 @@ func TestConnector_CRUDAndApproval(t *testing.T) {
 		t.Fatalf("chat body %s", w.Body.String())
 	}
 }
+
+func TestConnector_TenantIsolation(t *testing.T) {
+	t.Setenv("GOSO_MULTI_TENANT", "1")
+	t.Setenv("GOSO_ADMIN_TOKEN", "admin-conn-tenant")
+	t.Setenv("GOSO_VIEW_TOKEN", "")
+	st := store.New()
+	h := NewRouter(Options{Store: st, Version: "0.1.0"})
+	const admin = "admin-conn-tenant"
+
+	w := tenantDo(h, "POST", "/api/agents", `{"agent_key":"beta-agent","display_name":"Beta"}`, admin, "beta")
+	if w.Code != 201 {
+		t.Fatalf("create beta agent %d %s", w.Code, w.Body.String())
+	}
+	var ag map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &ag)
+	agentID, _ := ag["id"].(string)
+	if agentID == "" {
+		t.Fatalf("agent id missing: %s", w.Body.String())
+	}
+
+	w = tenantDo(h, "POST", "/api/connectors", `{"name":"alpha-conn","transport":"http","endpoint":"http://127.0.0.1:9","enabled":true}`, admin, "alpha")
+	if w.Code != 201 {
+		t.Fatalf("create alpha connector %d %s", w.Code, w.Body.String())
+	}
+	rec, err := st.GetConnector("alpha-conn")
+	if err != nil || rec.TenantID != "alpha" {
+		t.Fatalf("created tenant %+v %v", rec, err)
+	}
+
+	w = tenantDo(h, "GET", "/api/connectors", "", admin, "beta")
+	if w.Code != 200 || strings.Contains(w.Body.String(), "alpha-conn") {
+		t.Fatalf("beta list leaked alpha connector %d %s", w.Code, w.Body.String())
+	}
+	w = tenantDo(h, "GET", "/api/connectors", "", admin, "alpha")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "alpha-conn") {
+		t.Fatalf("alpha list missing connector %d %s", w.Code, w.Body.String())
+	}
+
+	for _, tc := range []struct{ method, path, body string }{
+		{"GET", "/api/connectors/alpha-conn", ""},
+		{"PATCH", "/api/connectors/alpha-conn", `{"enabled":false}`},
+		{"POST", "/api/connectors/alpha-conn/test", ""},
+	} {
+		w = tenantDo(h, tc.method, tc.path, tc.body, admin, "beta")
+		if w.Code != 404 {
+			t.Fatalf("beta %s %s = %d %s, want 404", tc.method, tc.path, w.Code, w.Body.String())
+		}
+	}
+	if rec, err = st.GetConnector("alpha-conn"); err != nil || !rec.Enabled {
+		t.Fatalf("cross-tenant patch changed connector %+v %v", rec, err)
+	}
+
+	w = tenantDo(h, "POST", "/api/agents/"+agentID+"/connectors", `{"connector":"alpha-conn"}`, admin, "beta")
+	if w.Code != 404 || !strings.Contains(w.Body.String(), "connector not found") {
+		t.Fatalf("cross-tenant link %d %s, want 404", w.Code, w.Body.String())
+	}
+	if names, err := st.ListAgentConnectors(agentID); err != nil || len(names) != 0 {
+		t.Fatalf("cross-tenant link stored %v %v", names, err)
+	}
+
+	w = tenantDo(h, "POST", "/api/connectors", `{"name":"beta-conn","transport":"http","endpoint":"http://127.0.0.1:9","enabled":true}`, admin, "beta")
+	if w.Code != 201 {
+		t.Fatalf("create beta connector %d %s", w.Code, w.Body.String())
+	}
+	w = tenantDo(h, "POST", "/api/agents/"+agentID+"/connectors", `{"connector":"beta-conn"}`, admin, "beta")
+	if w.Code != 201 {
+		t.Fatalf("same-tenant link %d %s", w.Code, w.Body.String())
+	}
+	if names, err := st.ListAgentConnectors(agentID); err != nil || len(names) != 1 || names[0] != "beta-conn" {
+		t.Fatalf("same-tenant link stored %v %v", names, err)
+	}
+}

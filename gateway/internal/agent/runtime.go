@@ -234,8 +234,20 @@ func (rt *Runtime) connectorNames(agentID string) []string {
 			return linked
 		}
 	}
+	tenant := ""
+	if agentID != "" && rt.Store != nil {
+		if ag, err := rt.Store.GetAgent(agentID); err == nil && ag != nil {
+			tenant = ag.TenantID
+		}
+	}
 	var names []string
 	for _, c := range rt.Registry.List() {
+		if tenant != "" {
+			rec, err := rt.Store.GetConnector(c.Name())
+			if err != nil || rec == nil || !store.SameTenant(rec.TenantID, tenant) {
+				continue
+			}
+		}
 		names = append(names, c.Name())
 	}
 	return names

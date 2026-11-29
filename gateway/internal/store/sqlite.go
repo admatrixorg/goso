@@ -461,6 +461,7 @@ func (s *SQLiteStore) migrate() error {
 	_, _ = s.db.Exec(`ALTER TABLE teams ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'`)
 	_, _ = s.db.Exec(`ALTER TABLE webhooks ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'`)
 	_, _ = s.db.Exec(`ALTER TABLE llm_providers ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'`)
+	_, _ = s.db.Exec(`ALTER TABLE connectors ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'`)
 	_, _ = s.db.Exec(`ALTER TABLE llm_providers ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1`)
 	_, _ = s.db.Exec(`ALTER TABLE cron_jobs ADD COLUMN last_error TEXT NOT NULL DEFAULT ''`)
 	_, _ = s.db.Exec(`ALTER TABLE webhooks ADD COLUMN endpoint TEXT NOT NULL DEFAULT ''`)
@@ -1236,6 +1237,9 @@ func (s *SQLiteStore) CreateConnector(c ConnectorRecord) (*ConnectorRecord, erro
 	if c.Transport == "" {
 		c.Transport = "http"
 	}
+	if c.TenantID == "" {
+		c.TenantID = DefaultTenant
+	}
 	c.CreatedAt = time.Now().UTC()
 	en := 0
 	if c.Enabled {
@@ -1245,9 +1249,9 @@ func (s *SQLiteStore) CreateConnector(c ConnectorRecord) (*ConnectorRecord, erro
 	if len(c.ManifestJSON) > 0 {
 		man = string(c.ManifestJSON)
 	}
-	_, err := s.db.Exec(`INSERT INTO connectors(name, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		c.Name, c.Transport, c.Endpoint, c.CredentialRef, c.SchemaVersion, en, c.ManifestURL, man, c.TimeoutMS, c.Retries, formatTime(c.CreatedAt))
+	_, err := s.db.Exec(`INSERT INTO connectors(name, tenant_id, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.Name, c.TenantID, c.Transport, c.Endpoint, c.CredentialRef, c.SchemaVersion, en, c.ManifestURL, man, c.TimeoutMS, c.Retries, formatTime(c.CreatedAt))
 	if err != nil {
 		return nil, ErrExists
 	}
@@ -1256,7 +1260,30 @@ func (s *SQLiteStore) CreateConnector(c ConnectorRecord) (*ConnectorRecord, erro
 }
 
 func (s *SQLiteStore) ListConnectors() []*ConnectorRecord {
-	rows, err := s.db.Query(`SELECT name, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors ORDER BY created_at`)
+	rows, err := s.db.Query(`SELECT name, tenant_id, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors ORDER BY created_at`)
+	if err != nil {
+		return []*ConnectorRecord{}
+	}
+	defer rows.Close()
+	var out []*ConnectorRecord
+	for rows.Next() {
+		c, err := scanConnector(rows)
+		if err != nil {
+			continue
+		}
+		out = append(out, c)
+	}
+	if out == nil {
+		out = []*ConnectorRecord{}
+	}
+	return out
+}
+
+func (s *SQLiteStore) ListConnectorsForTenant(tenant string) []*ConnectorRecord {
+	if tenant == "" {
+		tenant = DefaultTenant
+	}
+	rows, err := s.db.Query(`SELECT name, tenant_id, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors WHERE tenant_id=? ORDER BY created_at`, tenant)
 	if err != nil {
 		return []*ConnectorRecord{}
 	}
@@ -1276,7 +1303,7 @@ func (s *SQLiteStore) ListConnectors() []*ConnectorRecord {
 }
 
 func (s *SQLiteStore) GetConnector(name string) (*ConnectorRecord, error) {
-	row := s.db.QueryRow(`SELECT name, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors WHERE name=?`, name)
+	row := s.db.QueryRow(`SELECT name, tenant_id, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors WHERE name=?`, name)
 	c, err := scanConnector(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -1484,7 +1511,7 @@ func scanConnector(sc scanner) (*ConnectorRecord, error) {
 	var ts string
 	var enabled int
 	var man string
-	err := sc.Scan(&c.Name, &c.Transport, &c.Endpoint, &c.CredentialRef, &c.SchemaVersion, &enabled, &c.ManifestURL, &man, &c.TimeoutMS, &c.Retries, &ts)
+	err := sc.Scan(&c.Name, &c.TenantID, &c.Transport, &c.Endpoint, &c.CredentialRef, &c.SchemaVersion, &enabled, &c.ManifestURL, &man, &c.TimeoutMS, &c.Retries, &ts)
 	if err != nil {
 		return nil, err
 	}

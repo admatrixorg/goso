@@ -777,6 +777,9 @@ func runMinhAn(t *testing.T, st store.StoreIface, dbPath string) {
 	if notes == nil || files == nil || search == nil {
 		t.Fatal("missing connector")
 	}
+	if notes.TenantID != "minh-an" || files.TenantID != "minh-an" || search.TenantID != "minh-an" {
+		t.Fatalf("imported tenant %q %q %q, want minh-an", notes.TenantID, files.TenantID, search.TenantID)
+	}
 	if notes.Enabled || notes.Transport != "mcp-http" || notes.Endpoint != "http://127.0.0.1:9/minh-an-notes" || notes.CredentialRef != "" || notes.TimeoutMS != 60000 || notes.SchemaVersion != sourceMarker("minh-an", notesID) || len(notes.ManifestJSON) != 0 {
 		t.Fatalf("notes %+v", notes)
 	}

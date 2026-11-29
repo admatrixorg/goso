@@ -406,6 +406,7 @@ type VaultSearchHit struct {
 // ConnectorRecord is a persisted connector registration (config only, no secrets).
 type ConnectorRecord struct {
 	Name          string          `json:"name"`
+	TenantID      string          `json:"tenant_id"`
 	Transport     string          `json:"transport"`
 	Endpoint      string          `json:"endpoint"`
 	CredentialRef string          `json:"credential_ref,omitempty"`
@@ -495,6 +496,7 @@ type StoreIface interface {
 	ListMessages(string) ([]*Message, error)
 	CreateConnector(ConnectorRecord) (*ConnectorRecord, error)
 	ListConnectors() []*ConnectorRecord
+	ListConnectorsForTenant(tenant string) []*ConnectorRecord
 	GetConnector(string) (*ConnectorRecord, error)
 	SetConnectorEnabled(name string, enabled bool) error
 	UpdateConnector(name string, enabled *bool, endpoint *string, credentialRef *string) (*ConnectorRecord, error)
@@ -1151,6 +1153,9 @@ func (s *Store) CreateConnector(c ConnectorRecord) (*ConnectorRecord, error) {
 	if c.Transport == "" {
 		c.Transport = "http"
 	}
+	if c.TenantID == "" {
+		c.TenantID = DefaultTenant
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.connectors[c.Name]; ok {
@@ -1167,6 +1172,23 @@ func (s *Store) ListConnectors() []*ConnectorRecord {
 	defer s.mu.RUnlock()
 	out := make([]*ConnectorRecord, 0, len(s.connectors))
 	for _, v := range s.connectors {
+		cp := *v
+		out = append(out, &cp)
+	}
+	return out
+}
+
+func (s *Store) ListConnectorsForTenant(tenant string) []*ConnectorRecord {
+	if tenant == "" {
+		tenant = DefaultTenant
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*ConnectorRecord, 0, len(s.connectors))
+	for _, v := range s.connectors {
+		if v.TenantID != tenant {
+			continue
+		}
 		cp := *v
 		out = append(out, &cp)
 	}

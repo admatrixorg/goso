@@ -89,6 +89,7 @@ func handleCreateConnector(opt Options) http.HandlerFunc {
 		}
 		rec := store.ConnectorRecord{
 			Name:          name,
+			TenantID:      requestTenant(r),
 			Transport:     transport,
 			Endpoint:      strings.TrimSpace(body.Endpoint),
 			CredentialRef: cred,
@@ -119,7 +120,7 @@ func handleCreateConnector(opt Options) http.HandlerFunc {
 
 func handleListConnectors(opt Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		list := opt.Store.ListConnectors()
+		list := opt.Store.ListConnectorsForTenant(requestTenant(r))
 		if list == nil {
 			list = []*store.ConnectorRecord{}
 		}
@@ -154,6 +155,9 @@ func handleGetConnector(opt Options) http.HandlerFunc {
 			writeErr(w, http.StatusNotFound, "connector not found")
 			return
 		}
+		if hideWrongTenant(w, rec.TenantID, requestTenant(r)) {
+			return
+		}
 		writeJSON(w, http.StatusOK, connectorPublic(opt.Store, rec))
 	}
 }
@@ -164,6 +168,9 @@ func handlePatchConnector(opt Options) http.HandlerFunc {
 		cur, err := opt.Store.GetConnector(name)
 		if err != nil {
 			writeErr(w, http.StatusNotFound, "connector not found")
+			return
+		}
+		if hideWrongTenant(w, cur.TenantID, requestTenant(r)) {
 			return
 		}
 		var body struct {
@@ -345,7 +352,9 @@ func handlePatchAgentTool(opt Options) http.HandlerFunc {
 			return
 		}
 		if enabled {
-			_ = opt.Store.LinkAgentConnector(id, connName)
+			if rec, err := opt.Store.GetConnector(connName); err == nil && rec != nil && store.SameTenant(rec.TenantID, requestTenant(r)) {
+				_ = opt.Store.LinkAgentConnector(id, connName)
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name":      name,
@@ -377,6 +386,11 @@ func handleLinkAgentConnector(opt Options) http.HandlerFunc {
 		}
 		if name == "" {
 			writeErr(w, http.StatusBadRequest, "connector is required")
+			return
+		}
+		conn, err := opt.Store.GetConnector(name)
+		if err != nil || conn == nil || !store.SameTenant(conn.TenantID, requestTenant(r)) {
+			writeErr(w, http.StatusNotFound, "connector not found")
 			return
 		}
 		if err := opt.Store.LinkAgentConnector(agentID, name); err != nil {
@@ -716,6 +730,9 @@ func handleTestConnector(opt Options) http.HandlerFunc {
 		rec, err := opt.Store.GetConnector(name)
 		if err != nil {
 			writeErr(w, http.StatusNotFound, "connector not found")
+			return
+		}
+		if hideWrongTenant(w, rec.TenantID, requestTenant(r)) {
 			return
 		}
 		start := time.Now()
