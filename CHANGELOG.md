@@ -6,6 +6,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Changed
 
+- Provider calls now have a two-tier failover: when the primary provider:model fails with a retryable error (429/5xx/network) or an auth/billing error, the same provider is retried with `GOSO_LLM_FALLBACK_MODEL`; a per-target cooldown skips a target that just failed. Streaming does not switch after the first delta. T6.1 / SPEC 187.
 - Control Plane chat now runs on the agent runtime. `chat.send` over the GoClaw-compatible WebSocket executes the full pipeline (context, history, memory, tool loop) instead of a raw LLM call, and streams `run.started`, `activity`, `tool.call`, `tool.result`, `chunk`, `run.completed`, `run.failed` and `run.cancelled` to the UI. A new in-process run hub serialises turns per session (queue cap 5) and makes `chat.abort` and `chat.session.status` real. Gateways that wire no runtime keep the previous raw-LLM behaviour. SPEC 185, QA: `docs/qa/185-unified-chat-runtime.md`.
 - `scripts/simulate-goclaw.mjs` seeds a GoClaw-shaped dataset (agents, sessions, messages, vault, KG, cron, memories) from the live GoClaw Postgres or a fixture, idempotently, for UI/E2E work.
 

@@ -62,7 +62,7 @@ func DefaultProvider() llm.Provider {
 		}
 		return p
 	}
-	return llm.NewRegistry().Preferred()
+	return llm.WithModelFallback(llm.NewRegistry().Preferred(), os.Getenv("GOSO_LLM_FALLBACK_MODEL"))
 }
 
 func loadGatewayOverlay(st store.StoreIface) {
