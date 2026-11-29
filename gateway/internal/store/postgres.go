@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	schemamigrate "github.com/mqglobal/goso/gateway/internal/migrate"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -283,6 +285,9 @@ func (s *PostgresStore) migratePostgres() error {
 		return fmt.Errorf("postgres migrate vault access: %w", err)
 	}
 	s.migrateVaultVectors()
+	if err := schemamigrate.Ensure(context.Background(), s.db.db, "postgres", schemamigrate.Baseline); err != nil {
+		return fmt.Errorf("postgres migrate ledger: %w", err)
+	}
 	return nil
 }
 

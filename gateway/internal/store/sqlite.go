@@ -3,6 +3,7 @@
 package store
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	schemamigrate "github.com/mqglobal/goso/gateway/internal/migrate"
 
 	_ "modernc.org/sqlite"
 )
@@ -594,6 +597,9 @@ func (s *SQLiteStore) migrate() error {
 		return fmt.Errorf("migrate tool settings: %w", err)
 	}
 	if err := s.migrateVaultAccess(); err != nil {
+		return err
+	}
+	if err := schemamigrate.Ensure(context.Background(), s.db.db, "sqlite", schemamigrate.Baseline); err != nil {
 		return err
 	}
 	return nil
