@@ -13,18 +13,16 @@
 - **[CHUYEN-GOSO](https://github.com/admatrixmdp/admatrix-process)** Chuyển dữ liệu GoClaw (Mac mini) sang Goso trên VPS 2 (bảng riêng ở admatrix-process) — *Owner: Lead* — ➡️ Xem tiến độ từng bước trên bảng admatrix-process; không chép thẻ sang đây
   - Issue #26 (tổng), #30 (kiểm VPS 2), #32 (nghiệm thu 9router, chờ anh Dat)
 
-## 3. 🔎 In Review (`5/4 — vượt WIP`) — ĐIỂM NGHẼN
+## 3. 🔎 In Review (`4/4`)
 - **[#38](https://github.com/admatrixorg/goso/pull/38)** docs: Memory v3 specs 153–169 (MQG-229) (SPEC MQG-229, `cursor/memory-v3-specs-153-169-ff9f`, `CONFLICTING`, xung đột với main, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Rebase lên main rồi gộp (chỉ tài liệu) ⚠️
 - **[#24](https://github.com/admatrixorg/goso/pull/24)** feat(bridge): score knowledge chunks with Jev before injection (`cursor/jev-knowledge-filter-f553`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Chạy test bridge rồi gộp hoặc đóng ⚠️
 - **[#23](https://github.com/admatrixorg/goso/pull/23)** fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss) (`fix/replycheck-customer-words`, đứng từ 02/11) — *Owner: admatrixmdp* — ➡️ Chạy test replycheck rồi gộp hoặc đóng ⚠️
 - **[#10](https://github.com/admatrixorg/goso/pull/10)** Trò chuyện: Project section above recent conversations (`cursor/chat-project-sidebar-a600`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Xem lại giao diện rồi gộp hoặc đóng ⚠️
-- **[#142](https://github.com/admatrixorg/goso/pull/142)** feat(gateway): run Control Plane chat on the agent runtime (SPEC 185) (SPEC SPEC 185, `feat/187-p0-work-engine`, `MERGEABLE`, mới mở, CI đang chạy; kèm INTENT/SPEC/PLAN 187) — *Owner: admatrixmdp* — ➡️ Chờ CI xanh + review; gộp rồi deploy VPS 2 (T0.1)
-  - Resolve 22 conflict marker của SPEC185; WS chat qua runtime; runhub; tenant-safe session lookup; docs 187.
 
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`14`)
+## 5. ✅ Done (`15`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -41,6 +39,9 @@
 - **[#128](https://github.com/admatrixorg/goso/pull/128)** fix(channels): show a freshly created channel on the first page (`fix/channel-list-order`, gộp 2026-11-24) — *Owner: admatrixmdp*
 - **[GOP-KHAC](https://github.com/admatrixorg/goso/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-11-20)** Thêm 38 PR gộp khác trong 7 ngày — *Owner: nhiều người*
 
+- **[#142](https://github.com/admatrixorg/goso/pull/142)** feat(gateway): run Control Plane chat on the agent runtime (SPEC 185) (SPEC SPEC 185, `feat/187-p0-work-engine`, `MERGED`, merged 30/11 bằng admin (9d54e58)) — *Owner: admatrixmdp* — ➡️ Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1
+  - WS chat qua runtime + runhub; tenant-safe session lookup; docs 187. Deploy: image 9d54e58, health OK.
+
 ## Bảng kiểm tra nhanh
 
 | ID | Cột | Owner | Stream | Trạng thái | Mergeable | Head | Điểm nghẽn | Bước tiếp theo |
@@ -50,7 +51,6 @@
 | [#24](https://github.com/admatrixorg/goso/pull/24) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/jev-knowledge-filter-f553` | Có | Chạy test bridge rồi gộp hoặc đóng |
 | [#23](https://github.com/admatrixorg/goso/pull/23) | In Review | admatrixmdp | Sửa lỗi | đứng từ 02/11 |  | `fix/replycheck-customer-words` | Có | Chạy test replycheck rồi gộp hoặc đóng |
 | [#10](https://github.com/admatrixorg/goso/pull/10) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/chat-project-sidebar-a600` | Có | Xem lại giao diện rồi gộp hoặc đóng |
-| [#142](https://github.com/admatrixorg/goso/pull/142) | In Review | admatrixmdp | Tính năng | mới mở, CI đang chạy; kèm INTENT/SPEC/PLAN 187 | MERGEABLE | `feat/187-p0-work-engine` |  | Chờ CI xanh + review; gộp rồi deploy VPS 2 (T0.1) |
 | [#140](https://github.com/admatrixorg/goso/pull/140) | Done | Lead | Tài liệu / spec | gộp 27/11 |  | `docs/bang-viec-kanban` |  |  |
 | [#139](https://github.com/admatrixorg/goso/pull/139) | Done | admatrixmdp | Tính năng | gộp 2026-11-26 |  | `feat/system-key-read-users` |  |  |
 | [#137](https://github.com/admatrixorg/goso/pull/137) | Done | admatrixmdp | Sửa lỗi | gộp 2026-11-26 |  | `fix/channel-list-tenant-scope` |  |  |
@@ -65,3 +65,4 @@
 | [#129](https://github.com/admatrixorg/goso/pull/129) | Done | admatrixmdp | Sửa lỗi | gộp 2026-11-24 |  | `fix/zalo-signed-params` |  |  |
 | [#128](https://github.com/admatrixorg/goso/pull/128) | Done | admatrixmdp | Sửa lỗi | gộp 2026-11-24 |  | `fix/channel-list-order` |  |  |
 | [GOP-KHAC](https://github.com/admatrixorg/goso/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-11-20) | Done | nhiều người |  |  |  |  |  |  |
+| [#142](https://github.com/admatrixorg/goso/pull/142) | Done | admatrixmdp | Tính năng | merged 30/11 bằng admin (9d54e58) | MERGED | `feat/187-p0-work-engine` |  | Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1 |

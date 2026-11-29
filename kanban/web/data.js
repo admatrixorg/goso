@@ -414,20 +414,20 @@ window.KANBAN_DATA = {
     {
       "id": "#142",
       "title": "feat(gateway): run Control Plane chat on the agent runtime (SPEC 185)",
-      "column": "review",
+      "column": "done",
       "owner": "admatrixmdp",
       "url": "https://github.com/admatrixorg/goso/pull/142",
       "kind": "pr",
       "stream": "tinh-nang",
       "spec": "SPEC 185",
       "head": "feat/187-p0-work-engine",
-      "mergeable": "MERGEABLE",
-      "status": "mới mở, CI đang chạy; kèm INTENT/SPEC/PLAN 187",
+      "mergeable": "MERGED",
+      "status": "merged 30/11 bằng admin (9d54e58)",
       "bottleneck": false,
       "group": null,
       "group_label": null,
-      "next_step": "Chờ CI xanh + review; gộp rồi deploy VPS 2 (T0.1)",
-      "note": "Resolve 22 conflict marker của SPEC185; WS chat qua runtime; runhub; tenant-safe session lookup; docs 187."
+      "next_step": "Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1",
+      "note": "WS chat qua runtime + runhub; tenant-safe session lookup; docs 187. Deploy: image 9d54e58, health OK."
     }
   ]
 };
