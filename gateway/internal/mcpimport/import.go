@@ -234,6 +234,7 @@ func Import(db Store, ex *Export, opt Options) (Report, error) {
 		marker := sourceMarker(dest, row.ID)
 		want := store.ConnectorRecord{
 			Name:          goso,
+			TenantID:      opt.Tenant,
 			Transport:     transport,
 			Endpoint:      row.Endpoint,
 			SchemaVersion: marker,
@@ -278,6 +279,7 @@ func Import(db Store, ex *Export, opt Options) (Report, error) {
 		usedNames[goso] = row.ID
 		rec := store.ConnectorRecord{
 			Name:          goso,
+			TenantID:      opt.Tenant,
 			Transport:     transport,
 			Endpoint:      row.Endpoint,
 			SchemaVersion: marker,

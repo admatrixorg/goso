@@ -807,3 +807,34 @@ func TestTools_DisabledConnectorNotListed(t *testing.T) {
 		}
 	}
 }
+
+// An agent with no linked connector must not fall back to every connector in
+// the registry: only connectors of the agent's own tenant are visible.
+func TestTools_UnlinkedAgentScopedToTenant(t *testing.T) {
+	st := store.New()
+	a, err := st.CreateAgent(store.Agent{TenantID: "alpha", AgentKey: "k-alpha", DisplayName: "A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.CreateAgent(store.Agent{TenantID: "beta", AgentKey: "k-beta", DisplayName: "B"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := connector.NewRegistry()
+	_ = reg.Register(connector.NewFake("alpha-conn", []connector.Tool{crmTool("alpha_search", false)}))
+	_ = reg.Register(connector.NewFake("beta-conn", []connector.Tool{crmTool("beta_search", false)}))
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "alpha-conn", TenantID: "alpha", Transport: "http", Endpoint: "http://127.0.0.1:9", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "beta-conn", TenantID: "beta", Transport: "http", Endpoint: "http://127.0.0.1:9", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	rt := New(st, reg, approval.New(0), eventstore.New(64), llm.Echo{})
+	if names := rt.connectorNames(b.ID); len(names) != 1 || names[0] != "beta-conn" {
+		t.Fatalf("beta sees %v, want [beta-conn]", names)
+	}
+	if names := rt.connectorNames(a.ID); len(names) != 1 || names[0] != "alpha-conn" {
+		t.Fatalf("alpha sees %v, want [alpha-conn]", names)
+	}
+}
