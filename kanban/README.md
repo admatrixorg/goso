@@ -14,7 +14,7 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 
 | `main` | PR đã gộp 7 ngày | PR đang mở | Doing / WIP | Điểm nghẽn |
 | --- | --- | --- | --- | --- |
-| [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3) | `51` | `4` | `1/4` | **In Review 5/4 — vượt WIP** |
+| [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3) | `51` | `4` | `1/4` | **In Review 4/4** |
 
 > **Điểm nghẽn số 1:** 4 PR đứng ở review từ đầu tháng 11, chạm WIP 4; #38 xung đột với main.
 
@@ -23,9 +23,9 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 ```mermaid
 flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
-  DOING --> REVIEW["In Review\n5 / WIP 4"]
+  DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n14 thẻ"]
+  REVIEW --> DONE["Done\n15 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -41,9 +41,9 @@ flowchart LR
 <tr>
 <th align="left" width="20%" bgcolor="#f5f5f4">📋 To Do<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
-<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>5/4 — vượt WIP</sub></th>
+<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>14</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>15</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -59,7 +59,6 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/24">#24</a></strong> ⚠️<br>feat(bridge): score knowledge chunks with Jev before injection<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/jev-knowledge-filter-f553</code></sub><br><sub>➡️ Chạy test bridge rồi gộp hoặc đóng</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/23">#23</a></strong> ⚠️<br>fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss)<br><sub>admatrixmdp · đứng từ 02/11 · <code>fix/replycheck-customer-words</code></sub><br><sub>➡️ Chạy test replycheck rồi gộp hoặc đóng</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/10">#10</a></strong> ⚠️<br>Trò chuyện: Project section above recent conversations<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/chat-project-sidebar-a600</code></sub><br><sub>➡️ Xem lại giao diện rồi gộp hoặc đóng</sub></p>
-<p><strong><a href="https://github.com/admatrixorg/goso/pull/142">#142</a></strong> · SPEC SPEC 185<br>feat(gateway): run Control Plane chat on the agent runtime (SPEC 185)<br><sub>admatrixmdp · mới mở, CI đang chạy; kèm INTENT/SPEC/PLAN 187 · MERGEABLE · <code>feat/187-p0-work-engine</code></sub><br><sub>➡️ Chờ CI xanh + review; gộp rồi deploy VPS 2 (T0.1)</sub></p>
 </td>
 <td valign="top" width="20%">
 
@@ -80,6 +79,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/129">#129</a></strong><br>fix(zalo): sign requests so a stored cookie set is accepted<br><sub>admatrixmdp · gộp 2026-11-24 · <code>fix/zalo-signed-params</code></sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/128">#128</a></strong><br>fix(channels): show a freshly created channel on the first page<br><sub>admatrixmdp · gộp 2026-11-24 · <code>fix/channel-list-order</code></sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-11-20">GOP-KHAC</a></strong><br>Thêm 38 PR gộp khác trong 7 ngày<br><sub>nhiều người</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/142">#142</a></strong> · SPEC SPEC 185<br>feat(gateway): run Control Plane chat on the agent runtime (SPEC 185)<br><sub>admatrixmdp · merged 30/11 bằng admin (9d54e58) · MERGED · <code>feat/187-p0-work-engine</code></sub><br><sub>➡️ Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1</sub></p>
 </td>
 </tr>
 </tbody>
