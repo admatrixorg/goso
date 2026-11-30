@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- Durable cron/heartbeat execution: atomic DB claims, `cron_run_logs` / `heartbeat_run_logs`, and `cron.runs` / `heartbeat.logs` read from the logs. T4.3 / SPEC 187.
 - Run registry: migration 2 adds a `runs` table (tenant, agent, session, channel, status, timings, tokens, cost, parent run) with tenant-scoped insert/update/get/list; T1.1 / SPEC 187.
 - Versioned schema ledger: `schema_migrations` records a baseline for the existing inline DDL and applies future migrations in a transaction on SQLite and Postgres. `gateway/cmd/goso-parity` prints the same 24h/7d work KPIs for GOSO and GoClaw. T0.2 / SPEC 187.
 - Per-agent user context files, like GoClaw `user_context_files`: scope `agent_user` (owner `agentID/userKey`) in the existing `context_files` table, no DDL change. Agent A and user U read A's file for U first, then U's tenant-wide file for names A has none of. `/api/context-files` takes `agent_id` with scope `user` (or scope `agent_user`). `goso-context-import` writes GoClaw user rows there; a rerun moves unchanged tenant-wide copies from earlier imports (`migrated`) and keeps edited ones (`legacy_kept`). Context caps raised to GoClaw's: 512 KiB per file, no count or total cap by default (`GOSO_CONTEXT_FILE_MAX_BYTES`, `GOSO_CONTEXT_MAX_FILES`, `GOSO_CONTEXT_MAX_BYTES`).

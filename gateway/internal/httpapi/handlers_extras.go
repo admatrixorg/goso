@@ -449,7 +449,24 @@ func wsHeartbeat(conn *websocket.Conn, st store.StoreIface, req goclawReq, who *
 		go runHeartbeatOnce(st, tenant, aid, h.Prompt)
 		return writeGoClaw(conn, req.ID, map[string]any{"ok": true, "ran": true})
 	case "heartbeat.logs":
-		return writeGoClaw(conn, req.ID, map[string]any{"logs": []any{}})
+		var p struct {
+			AgentID  string `json:"agentId"`
+			AgentID2 string `json:"agent_id"`
+			Limit    int    `json:"limit"`
+		}
+		if len(req.Params) > 0 {
+			_ = json.Unmarshal(req.Params, &p)
+		}
+		aid := resolveAgentID(st, tenant, firstNonEmpty(p.AgentID, p.AgentID2))
+		rt := store.Runtime(st)
+		if rt == nil {
+			return writeGoClaw(conn, req.ID, map[string]any{"logs": []any{}})
+		}
+		logs, lerr := rt.ListHeartbeatRunLogs(tenant, aid, p.Limit)
+		if lerr != nil {
+			return writeGoClawErr(conn, req.ID, "INTERNAL", lerr.Error())
+		}
+		return writeGoClaw(conn, req.ID, map[string]any{"logs": logs, "total": len(logs)})
 	case "heartbeat.checklist.get":
 		var p struct {
 			AgentID  string `json:"agentId"`

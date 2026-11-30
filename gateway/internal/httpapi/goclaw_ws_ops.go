@@ -30,7 +30,31 @@ func handleGoClawExtra(conn *websocket.Conn, st store.StoreIface, req goclawReq)
 	case "cron.run":
 		return wsCronRun(conn, st, req)
 	case "cron.runs":
-		return writeGoClaw(conn, req.ID, map[string]any{"entries": []any{}, "total": 0})
+		var p struct {
+			JobID  string `json:"jobId"`
+			JobID2 string `json:"job_id"`
+			Limit  int    `json:"limit"`
+		}
+		if len(req.Params) > 0 {
+			_ = json.Unmarshal(req.Params, &p)
+		}
+		id := firstNonEmpty(p.JobID, p.JobID2)
+		if id == "" {
+			return writeGoClawErr(conn, req.ID, "INVALID_REQUEST", "jobId is required")
+		}
+		j, err := st.GetCronJob(id)
+		if err != nil || j == nil {
+			return writeGoClawErr(conn, req.ID, "NOT_FOUND", "cron job not found")
+		}
+		rt := store.Runtime(st)
+		if rt == nil {
+			return writeGoClaw(conn, req.ID, map[string]any{"entries": []any{}, "total": 0})
+		}
+		logs, lerr := rt.ListCronRunLogs(j.TenantID, id, p.Limit)
+		if lerr != nil {
+			return writeGoClawErr(conn, req.ID, "INTERNAL", lerr.Error())
+		}
+		return writeGoClaw(conn, req.ID, map[string]any{"entries": logs, "total": len(logs)})
 	case "channels.status":
 		return wsChannelsStatus(conn, st, req)
 	case "heartbeat.get":
