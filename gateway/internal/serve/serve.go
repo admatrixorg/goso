@@ -4,6 +4,7 @@ package serve
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/billing"
 	"github.com/mqglobal/goso/gateway/internal/builtin"
 	"github.com/mqglobal/goso/gateway/internal/channel"
+	"github.com/mqglobal/goso/gateway/internal/channelqueue"
 	"github.com/mqglobal/goso/gateway/internal/config"
 	"github.com/mqglobal/goso/gateway/internal/connector"
 	"github.com/mqglobal/goso/gateway/internal/consolidation"
@@ -196,7 +198,19 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 	consolidation.New(st, bus, consolidation.DefaultConfig()).Start(context.Background())
 	httpapi.SetEventBusStats(func() any { return bus.Stats() })
 	runservice.SetDefault(runservice.New(st, rt).WithScheduler(sc).WithEvents(bus))
-	channel.SetTurnRunner(ChannelTurnRunner(rt))
+	turnRunner := ChannelTurnRunner(rt)
+	channel.SetTurnRunner(turnRunner)
+	queueWorker := channelqueue.New(st, func(ctx context.Context, msg *store.ChannelMessage) error {
+		if msg == nil || msg.Direction != store.ChannelDirectionInbound {
+			return nil
+		}
+		if msg.SessionID == "" {
+			return fmt.Errorf("channel message %s has no session", msg.ID)
+		}
+		_, err := turnRunner(ctx, msg.SessionID, msg.Body)
+		return err
+	}, channelqueue.DefaultConfig())
+	go queueWorker.Start(context.Background())
 	mux := httpapi.NewRouter(httpapi.Options{
 		Store: st, Version: version, Provider: provider,
 		Registry: connReg, Gate: gate, Events: ev, Logs: logs, Runtime: rt, Meter: meter,

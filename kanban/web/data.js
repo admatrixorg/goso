@@ -716,6 +716,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T7.1 channel queue",
       "note": "create_pptx OOXML trong jail + approval; wait 60s; sandbox/browser/media giữ nguyên."
+    },
+    {
+      "id": "#161",
+      "title": "feat(channel): durable inbound/outbound queue with retry/DLQ (T7.1)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/161",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T7.1 / SPEC 187",
+      "head": "feat/187-t7.1-channel-queue",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T7.2 nối adapter ingress + soak",
+      "note": "Migration 7 channel_instances/pending; dedupe, claim, retry/backoff, DLQ, restart-safe."
     }
   ]
 };
