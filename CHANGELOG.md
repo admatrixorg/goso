@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- Channel ops: per-tenant/channel rate limiter, live Manager status in channels.status, and a 12-config accelerated soak harness (600/2400 messages, 0 lost, dedupe). T7.2 / SPEC 187.
 - Durable channel queue: migration 7 adds channel_instances/channel_pending_messages; dedupe, atomic claim, retry/backoff/dead-letter, restart-safe worker. T7.1 / SPEC 187.
 - Tool runtime gaps: `create_pptx` (OOXML slides inside the workspace jail, approval-gated) and `wait` (capped/cancellable); existing sandbox/browser/media surfaces unchanged. T5.2 / SPEC 187.
 - Parallel read-only tool batches (max 8) with sequential state/hooks/order; per-agent tool-list cache for 5 minutes; iteration cap 30. T5.1 / SPEC 187.

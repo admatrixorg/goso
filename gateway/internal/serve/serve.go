@@ -154,6 +154,7 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 	zo := &channel.ZaloOA{Store: st, LLM: provider, Meter: meter}
 	chMgr := channel.NewManager()
 	chMgr.Telegram = tg
+	channel.SetStatusSource(chMgr.Snapshot)
 	dc := &channel.Discord{Store: st, LLM: provider, Meter: meter}
 	sl := &channel.Slack{Store: st, LLM: provider, Meter: meter}
 	fs := &channel.Feishu{Store: st, LLM: provider, Meter: meter}

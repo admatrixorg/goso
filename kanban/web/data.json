@@ -733,6 +733,24 @@
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T7.2 nối adapter ingress + soak",
       "note": "Migration 7 channel_instances/pending; dedupe, claim, retry/backoff, DLQ, restart-safe."
+    },
+    {
+      "id": "#162",
+      "title": "feat(channel): rate limiter, live status and 12-config soak (T7.2)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/162",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T7.2 / SPEC 187",
+      "head": "feat/187-t7.2-channel-soak",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T8.1 bảng vận hành",
+      "note": "Token bucket theo tenant/channel; channels.status live; soak 12x200 0 mất."
     }
   ]
 }

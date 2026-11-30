@@ -63,6 +63,7 @@ type ChannelQueueStore interface {
 	FailChannelMessage(id, errMsg string, next time.Time) error
 	RecoverStaleChannelMessages(before time.Time) (int, error)
 	ListChannelMessages(tenant, direction, status string, limit int) ([]*ChannelMessage, error)
+	CountChannelMessages(tenant, direction, status string) (int, error)
 }
 
 // ChannelQueue returns the durable channel queue of st, or nil.
@@ -283,6 +284,22 @@ func (s *SQLiteStore) RecoverStaleChannelMessages(before time.Time) (int, error)
 	}
 	n, _ := res.RowsAffected()
 	return int(n), nil
+}
+
+func (s *SQLiteStore) CountChannelMessages(tenant, direction, status string) (int, error) {
+	q := `SELECT count(*) FROM channel_pending_messages WHERE tenant_id=?`
+	args := []any{NormalizeTenant(tenant)}
+	if direction != "" {
+		q += ` AND direction=?`
+		args = append(args, direction)
+	}
+	if status != "" {
+		q += ` AND status=?`
+		args = append(args, status)
+	}
+	var n int
+	err := s.db.QueryRow(q, args...).Scan(&n)
+	return n, err
 }
 
 func (s *SQLiteStore) ListChannelMessages(tenant, direction, status string, limit int) ([]*ChannelMessage, error) {
