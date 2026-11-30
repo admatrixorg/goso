@@ -6,6 +6,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"flag"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -84,6 +86,18 @@ func main() {
 			os.Exit(1)
 		}
 		defer goclaw.Close()
+	}
+	for name, db := range map[string]*sql.DB{"goso": goso, "goclaw": goclaw} {
+		if db == nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := db.PingContext(ctx)
+		cancel()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s ping: %v\n", name, err)
+			os.Exit(1)
+		}
 	}
 
 	out := map[string]value{}

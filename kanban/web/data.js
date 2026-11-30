@@ -806,6 +806,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T9.2 rollout + parity",
       "note": "Postgres advisory lease cho 11 loop; /readyz 503 khi drain; pool 32."
+    },
+    {
+      "id": "#171",
+      "title": "feat(ops): parity tool in image + 7d rollout report (T9.2)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/171",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T9.2 / SPEC 187",
+      "head": "feat/187-t9.2-rollout-parity",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; re-run parity sau 7 ngày + import GoClaw",
+      "note": "goso-parity trong image; báo cáo 7d 60 runs/0 failed; tool adoption 0.017 chưa đạt; rollback test pass."
     }
   ]
 };
