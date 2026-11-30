@@ -81,9 +81,10 @@ func Runs(st StoreIface) RunStore {
 // storeMigrations is the ordered migration ledger for the store. Version 1 is
 // the historical inline schema; every new table/index is a higher version.
 func storeMigrations() []schemamigrate.Migration {
-	out := make([]schemamigrate.Migration, 0, len(schemamigrate.Baseline)+1)
+	out := make([]schemamigrate.Migration, 0, len(schemamigrate.Baseline)+2)
 	out = append(out, schemamigrate.Baseline...)
 	out = append(out, runsMigration)
+	out = append(out, runtimeMigration)
 	return out
 }
 

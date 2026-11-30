@@ -52,8 +52,8 @@ func Tick(ctx context.Context, st store.StoreIface, now time.Time, fire FireFunc
 		if !Due(j.Spec, j.LastRun, now) {
 			continue
 		}
-		if !claim(j.ID) {
-			// A manual run of this job is still going.
+		if !claimCron(st, j, now) {
+			// A manual run or another process owns this job.
 			continue
 		}
 		_ = runClaimed(ctx, st, j, now, fire)
@@ -71,6 +71,32 @@ func claim(id string) bool {
 	return !busy
 }
 
+// claimCron uses the durable claim when the store supports it, so two gateway
+// processes cannot run the same job. The in-process map stays as a fallback
+// for test doubles and for the manual-run path.
+func claimCron(st store.StoreIface, j *store.CronJob, now time.Time) bool {
+	if rt := store.Runtime(st); rt != nil {
+		ok, err := rt.ClaimCronJob(j.ID, now, 2*JobTimeout)
+		return err == nil && ok
+	}
+	return claim(j.ID)
+}
+
+// finishCron records the outcome in the durable log and clears the lease. A
+// store without RuntimeStore keeps the old last_run/last_error behaviour.
+func finishCron(st store.StoreIface, j *store.CronJob, status, errMsg string, started, now time.Time) error {
+	finished := stampRun(now)
+	if rt := store.Runtime(st); rt != nil {
+		return rt.FinishCronRun(j.ID, j.TenantID, status, errMsg,
+			started.UTC().Format(time.RFC3339Nano), finished.UTC().Format(time.RFC3339Nano),
+			int(finished.Sub(started).Milliseconds()))
+	}
+	if status == "ok" {
+		return st.MarkCronRun(j.ID, finished)
+	}
+	return st.MarkCronError(j.ID, errMsg)
+}
+
 // Running reports whether job id is being fired now.
 func Running(id string) bool {
 	_, busy := running.Load(id)
@@ -84,6 +110,7 @@ func runClaimed(ctx context.Context, st store.StoreIface, j *store.CronJob, now 
 	if fire == nil {
 		fire = func(context.Context, string, string) error { return nil }
 	}
+	started := time.Now().UTC()
 	jobCtx, cancel := context.WithTimeout(WithJob(ctx, j.ID), JobTimeout)
 	err := fire(jobCtx, j.SessionID, j.Message)
 	cancel()
@@ -93,10 +120,10 @@ func runClaimed(ctx context.Context, st store.StoreIface, j *store.CronJob, now 
 		if len(msg) > 400 {
 			msg = msg[:400]
 		}
-		_ = st.MarkCronError(j.ID, msg)
+		_ = finishCron(st, j, "error", msg, started, now)
 		return err
 	}
-	if err := st.MarkCronRun(j.ID, stampRun(now)); err != nil {
+	if err := finishCron(st, j, "ok", "", started, now); err != nil {
 		log.Printf("goso cron: mark %s: %v", j.ID, err)
 	}
 	return nil
@@ -112,7 +139,7 @@ func RunJob(ctx context.Context, st store.StoreIface, j *store.CronJob, fire Fir
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if !claim(j.ID) {
+	if !claimCron(st, j, time.Now()) {
 		return ErrRunning
 	}
 	return runClaimed(ctx, st, j, time.Now(), fire)
@@ -124,7 +151,7 @@ func StartJob(st store.StoreIface, j *store.CronJob, fire FireFunc) error {
 	if st == nil || j == nil || j.ID == "" {
 		return errors.New("job not found")
 	}
-	if !claim(j.ID) {
+	if !claimCron(st, j, time.Now()) {
 		return ErrRunning
 	}
 	go func() { _ = runClaimed(context.Background(), st, j, time.Now(), fire) }()
