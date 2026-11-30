@@ -752,6 +752,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T8.1 bảng vận hành",
       "note": "Token bucket theo tenant/channel; channels.status live; soak 12x200 0 mất."
+    },
+    {
+      "id": "#164",
+      "title": "feat(store): P0 operations tables migration 8 (T8.1)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/164",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T8.1 / SPEC 187",
+      "head": "feat/187-t8.1-ops-tables",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T8.2 backfill/FK",
+      "note": "Migration 8: subagent, channel memory, usage rollups/caps, shares/grants/MCP; idempotent."
     }
   ]
 };

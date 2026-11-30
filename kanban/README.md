@@ -25,7 +25,7 @@ flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
   DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n33 thẻ"]
+  REVIEW --> DONE["Done\n34 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -43,7 +43,7 @@ flowchart LR
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>33</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>34</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -98,6 +98,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/160">#160</a></strong> · SPEC T5.2 / SPEC 187<br>feat(tools): create_pptx + wait, sandbox/browser/media gap (T5.2)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t5.2-exec-media</code></sub><br><sub>➡️ Gộp khi CI xanh; T7.1 channel queue</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/161">#161</a></strong> · SPEC T7.1 / SPEC 187<br>feat(channel): durable inbound/outbound queue with retry/DLQ (T7.1)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t7.1-channel-queue</code></sub><br><sub>➡️ Gộp khi CI xanh; T7.2 nối adapter ingress + soak</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/162">#162</a></strong> · SPEC T7.2 / SPEC 187<br>feat(channel): rate limiter, live status and 12-config soak (T7.2)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t7.2-channel-soak</code></sub><br><sub>➡️ Gộp khi CI xanh; T8.1 bảng vận hành</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/164">#164</a></strong> · SPEC T8.1 / SPEC 187<br>feat(store): P0 operations tables migration 8 (T8.1)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t8.1-ops-tables</code></sub><br><sub>➡️ Gộp khi CI xanh; T8.2 backfill/FK</sub></p>
 </td>
 </tr>
 </tbody>
