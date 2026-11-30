@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mqglobal/goso/gateway/internal/agent"
+	"github.com/mqglobal/goso/gateway/internal/billing"
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/pipeline"
 	"github.com/mqglobal/goso/gateway/internal/scheduler"
@@ -171,6 +172,32 @@ func (s *Service) execute(ctx context.Context, runID string, req RunRequest) (*R
 		ctx = pipeline.WithToolEventSink(ctx, req.OnTool)
 	}
 	started := time.Now()
+	caps := store.UsageCaps(s.Store)
+	reservation := ""
+	if caps != nil {
+		ag, _ := s.Store.GetAgent(record.AgentID)
+		providerName, modelName := "", ""
+		if ag != nil {
+			providerName, modelName = ag.LLMProvider, ag.Model
+		}
+		estTokens := billing.EstimateTokens(req.Message)
+		estCost := caps.EstimateCostMicros(record.TenantID, modelName, estTokens, 0)
+		dec, cerr := caps.CheckAndReserveUsage(ctx, record.TenantID, record.AgentID, providerName, modelName, estTokens, estCost, time.Now().UTC())
+		if cerr != nil {
+			log.Printf("goso runservice: cap check %s: %v", runID, cerr)
+		} else if !dec.Allowed {
+			record.Status = store.RunFailed
+			record.Error = "usage cap: " + dec.Reason
+			record.CompletedAt = stamp(time.Now())
+			if rs := store.Runs(s.Store); rs != nil {
+				_ = rs.UpdateRun(record)
+			}
+			s.persistTelemetry(record, nil, started, time.Now(), errors.New(record.Error))
+			return &RunResult{RunID: runID}, errors.New(record.Error)
+		} else {
+			reservation = dec.ReservationID
+		}
+	}
 	chat, err := s.Runtime.ChatWithTurn(ctx, req.SessionID, req.Message, req.PromptMode, req.Summarize, req.Turn, req.OnDelta)
 	finished := time.Now()
 	record.CompletedAt = stamp(finished)
@@ -199,6 +226,16 @@ func (s *Service) execute(ctx context.Context, runID string, req RunRequest) (*R
 	}
 	s.persistTelemetry(record, chat, started, finished, err)
 	s.recordUsage(record, chat, started, finished)
+	if caps != nil && reservation != "" {
+		actualTokens, actualCost := 0, int64(0)
+		if chat != nil {
+			actualTokens = chat.Usage.PromptTokens + chat.Usage.CompletionTokens
+			actualCost = caps.EstimateCostMicros(record.TenantID, record.Model, chat.Usage.PromptTokens, chat.Usage.CompletionTokens)
+		}
+		if rerr := caps.ReconcileUsageReservation(ctx, record.TenantID, reservation, actualTokens, actualCost, err != nil); rerr != nil {
+			log.Printf("goso runservice: reconcile reservation %s: %v", reservation, rerr)
+		}
+	}
 	return &RunResult{RunID: runID, Chat: chat}, err
 }
 

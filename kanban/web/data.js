@@ -626,6 +626,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T3.3 cap/pricing",
       "note": "Migration 5 usage_snapshots; rollup giờ/ngày idempotent; job nền; API."
+    },
+    {
+      "id": "#156",
+      "title": "feat(usage): pre-provider caps, reservations and pricing (T3.3)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/156",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T3.3 / SPEC 187",
+      "head": "feat/187-t3.3-usage-caps",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T4.1 event bus",
+      "note": "Cap check+reservation trước provider; release khi fail; pricing micros; event API."
     }
   ]
 };

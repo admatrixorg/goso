@@ -22,7 +22,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`26`)
+## 5. ✅ Done (`27`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -63,6 +63,8 @@
   - Migration 4 session_id; usage per LLM span/tool; query theo run.
 - **[#155](https://github.com/admatrixorg/goso/pull/155)** feat(usage): hourly/daily snapshots with idempotent rollup (T3.2) (SPEC T3.2 / SPEC 187, `feat/187-t3.2-usage-snapshots`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T3.3 cap/pricing
   - Migration 5 usage_snapshots; rollup giờ/ngày idempotent; job nền; API.
+- **[#156](https://github.com/admatrixorg/goso/pull/156)** feat(usage): pre-provider caps, reservations and pricing (T3.3) (SPEC T3.3 / SPEC 187, `feat/187-t3.3-usage-caps`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T4.1 event bus
+  - Cap check+reservation trước provider; release khi fail; pricing micros; event API.
 
 ## Bảng kiểm tra nhanh
 
@@ -99,3 +101,4 @@
 | [#153](https://github.com/admatrixorg/goso/pull/153) | Done | admatrixmdp | Vận hành / CI | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t2.3-load-gate` |  | Gộp khi CI xanh; GoClaw side-by-side ở T9.2 |
 | [#154](https://github.com/admatrixorg/goso/pull/154) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t3.1-usage-attribution` |  | Gộp khi CI xanh; T3.2 snapshot/rollup |
 | [#155](https://github.com/admatrixorg/goso/pull/155) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t3.2-usage-snapshots` |  | Gộp khi CI xanh; T3.3 cap/pricing |
+| [#156](https://github.com/admatrixorg/goso/pull/156) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t3.3-usage-caps` |  | Gộp khi CI xanh; T4.1 event bus |
