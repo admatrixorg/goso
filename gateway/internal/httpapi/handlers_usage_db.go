@@ -269,7 +269,23 @@ func handleUsageCapPolicyDelete(st store.StoreIface) http.HandlerFunc {
 
 func handleUsageCapEvents(st store.StoreIface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"events": []any{}, "total": 0})
+		type eventLister interface {
+			ListUsageCapEvents(string, int) []*store.UsageCapEvent
+		}
+		x := store.Usage(st)
+		l, ok := x.(eventLister)
+		if !ok {
+			writeJSON(w, http.StatusOK, map[string]any{"events": []any{}, "total": 0})
+			return
+		}
+		limit := 100
+		if v := strings.TrimSpace(r.URL.Query().Get("limit")); v != "" {
+			if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 500 {
+				limit = n
+			}
+		}
+		events := l.ListUsageCapEvents(requestTenant(r), limit)
+		writeJSON(w, http.StatusOK, map[string]any{"events": events, "total": len(events)})
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mqglobal/goso/gateway/internal/agent"
 	"github.com/mqglobal/goso/gateway/internal/llm"
@@ -147,6 +148,90 @@ func TestExecuteWritesUsageAttribution(t *testing.T) {
 	}
 	if !strings.HasSuffix(found.BucketHour, ":00:00Z") {
 		t.Fatalf("bucket_hour = %q", found.BucketHour)
+	}
+}
+
+func TestExecuteEnforcesUsageCap(t *testing.T) {
+	st, a, sess := testStore(t)
+	caps := store.UsageCaps(st)
+	if caps == nil {
+		t.Fatal("cap store missing")
+	}
+	if _, err := st.PutUsageCapPolicy(store.UsageCapPolicy{
+		TenantID: "default", Window: "day", MaxTokens: 1, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Usage(st).InsertUsageEvent(store.UsageEvent{
+		TenantID: "default", EventType: "llm.call", AgentID: a.ID, TotalTokens: 10,
+		InputTokens: 10, EventTime: time.Now().UTC().Format(time.RFC3339Nano),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rt := agent.New(st, nil, nil, nil, llm.Echo{})
+	svc := New(st, rt)
+	res, err := svc.Execute(context.Background(), RunRequest{
+		TenantID: "default", AgentID: a.ID, SessionID: sess.ID, Message: "blocked",
+	})
+	if err == nil || !strings.Contains(err.Error(), "usage cap") {
+		t.Fatalf("err = %v", err)
+	}
+	if res == nil || res.RunID == "" {
+		t.Fatalf("result = %+v", res)
+	}
+	got, gerr := store.Runs(st).GetRun("default", res.RunID)
+	if gerr != nil || got.Status != store.RunFailed || !strings.Contains(got.Error, "usage cap") {
+		t.Fatalf("run = %+v, %v", got, gerr)
+	}
+	events := caps.ListUsageCapEvents("default", 10)
+	found := false
+	for _, ev := range events {
+		if ev.Decision == "deny" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no deny event: %+v", events)
+	}
+}
+
+func TestExecuteReleasesReservationOnFailure(t *testing.T) {
+	st, a, sess := testStore(t)
+	caps := store.UsageCaps(st)
+	if _, err := st.PutUsageCapPolicy(store.UsageCapPolicy{
+		TenantID: "default", Window: "day", MaxTokens: 1000, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rt := agent.New(st, nil, nil, nil, failProvider{err: errors.New("upstream down")})
+	svc := New(st, rt)
+	if _, err := svc.Execute(context.Background(), RunRequest{
+		TenantID: "default", AgentID: a.ID, SessionID: sess.ID, Message: "fail",
+	}); err == nil {
+		t.Fatal("expected failure")
+	}
+	events := caps.ListUsageCapEvents("default", 10)
+	sawReleased := false
+	for _, ev := range events {
+		if ev.Decision == "released" {
+			sawReleased = true
+		}
+	}
+	if !sawReleased {
+		t.Fatalf("events = %+v", events)
+	}
+}
+
+func TestEstimateCostMicros(t *testing.T) {
+	st, _, _ := testStore(t)
+	if _, err := st.PutPricingOverride(store.PricingOverride{
+		TenantID: "default", ProviderType: "openai", ModelID: "m", InputPrice: "2", OutputPrice: "3", Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := store.UsageCaps(st).EstimateCostMicros("default", "m", 1000, 500)
+	if got != 3500 {
+		t.Fatalf("cost = %d, want 3500", got)
 	}
 }
 
