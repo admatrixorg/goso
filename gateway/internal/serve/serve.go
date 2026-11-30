@@ -22,6 +22,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/channel"
 	"github.com/mqglobal/goso/gateway/internal/config"
 	"github.com/mqglobal/goso/gateway/internal/connector"
+	"github.com/mqglobal/goso/gateway/internal/consolidation"
 	"github.com/mqglobal/goso/gateway/internal/cron"
 	"github.com/mqglobal/goso/gateway/internal/eventbus"
 	"github.com/mqglobal/goso/gateway/internal/eventstore"
@@ -192,6 +193,7 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 	bus := eventbus.New(eventbus.DefaultConfig())
 	bus.Start(context.Background())
 	eventBusRef.Store(bus)
+	consolidation.New(st, bus, consolidation.DefaultConfig()).Start(context.Background())
 	httpapi.SetEventBusStats(func() any { return bus.Stats() })
 	runservice.SetDefault(runservice.New(st, rt).WithScheduler(sc).WithEvents(bus))
 	channel.SetTurnRunner(ChannelTurnRunner(rt))
