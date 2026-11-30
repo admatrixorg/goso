@@ -47,7 +47,7 @@ func (s *PostgresStore) migrateOpsTimestamps() error {
 		// Only rows that look like ISO timestamps are cast; malformed legacy
 		// values stay NULL for a later data-fix rather than failing startup.
 		if _, err := s.db.db.Exec(`UPDATE ` + spec.table + ` SET ` + col + ` = ` + spec.col + `::timestamptz
-			WHERE ` + col + ` IS NULL AND ` + spec.col + ` ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'`); err != nil {
+			WHERE ` + col + ` IS NULL AND ` + spec.col + ` ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T]'`); err != nil {
 			log.Printf("goso store: timestamptz %s.%s backfill: %v", spec.table, col, err)
 			continue
 		}
@@ -60,7 +60,7 @@ func (s *PostgresStore) migrateOpsTimestamps() error {
 		}
 		if spec.table == "usage_events" && spec.col == "event_time" {
 			if _, err := s.db.db.Exec(`UPDATE usage_events SET event_time_ts = created_at::timestamptz
-				WHERE event_time_ts IS NULL AND created_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'`); err != nil {
+				WHERE event_time_ts IS NULL AND created_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T]'`); err != nil {
 				log.Printf("goso store: timestamptz usage_events.event_time fallback: %v", err)
 			}
 		}
