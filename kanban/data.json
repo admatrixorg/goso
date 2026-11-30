@@ -607,6 +607,24 @@
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T3.2 snapshot/rollup",
       "note": "Migration 4 session_id; usage per LLM span/tool; query theo run."
+    },
+    {
+      "id": "#155",
+      "title": "feat(usage): hourly/daily snapshots with idempotent rollup (T3.2)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/155",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T3.2 / SPEC 187",
+      "head": "feat/187-t3.2-usage-snapshots",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T3.3 cap/pricing",
+      "note": "Migration 5 usage_snapshots; rollup giờ/ngày idempotent; job nền; API."
     }
   ]
 }

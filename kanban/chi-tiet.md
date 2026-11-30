@@ -22,7 +22,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`25`)
+## 5. ✅ Done (`26`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -61,6 +61,8 @@
   - 50/100 run 0 lỗi; p95 124.7/734.5ms; heap 2.2MB.
 - **[#154](https://github.com/admatrixorg/goso/pull/154)** feat(usage): attribute every run to session/model/channel (T3.1) (SPEC T3.1 / SPEC 187, `feat/187-t3.1-usage-attribution`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T3.2 snapshot/rollup
   - Migration 4 session_id; usage per LLM span/tool; query theo run.
+- **[#155](https://github.com/admatrixorg/goso/pull/155)** feat(usage): hourly/daily snapshots with idempotent rollup (T3.2) (SPEC T3.2 / SPEC 187, `feat/187-t3.2-usage-snapshots`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T3.3 cap/pricing
+  - Migration 5 usage_snapshots; rollup giờ/ngày idempotent; job nền; API.
 
 ## Bảng kiểm tra nhanh
 
@@ -96,3 +98,4 @@
 | [#152](https://github.com/admatrixorg/goso/pull/152) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t2.2-session-queue` |  | Gộp khi CI xanh; T2.3 load gate |
 | [#153](https://github.com/admatrixorg/goso/pull/153) | Done | admatrixmdp | Vận hành / CI | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t2.3-load-gate` |  | Gộp khi CI xanh; GoClaw side-by-side ở T9.2 |
 | [#154](https://github.com/admatrixorg/goso/pull/154) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t3.1-usage-attribution` |  | Gộp khi CI xanh; T3.2 snapshot/rollup |
+| [#155](https://github.com/admatrixorg/goso/pull/155) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t3.2-usage-snapshots` |  | Gộp khi CI xanh; T3.3 cap/pricing |
