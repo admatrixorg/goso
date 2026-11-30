@@ -22,7 +22,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`31`)
+## 5. ✅ Done (`32`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -73,6 +73,8 @@
   - 8 tool song song read-only; state/hook tuần tự; cache tools/list 5m; iter 30.
 - **[#160](https://github.com/admatrixorg/goso/pull/160)** feat(tools): create_pptx + wait, sandbox/browser/media gap (T5.2) (SPEC T5.2 / SPEC 187, `feat/187-t5.2-exec-media`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T7.1 channel queue
   - create_pptx OOXML trong jail + approval; wait 60s; sandbox/browser/media giữ nguyên.
+- **[#161](https://github.com/admatrixorg/goso/pull/161)** feat(channel): durable inbound/outbound queue with retry/DLQ (T7.1) (SPEC T7.1 / SPEC 187, `feat/187-t7.1-channel-queue`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T7.2 nối adapter ingress + soak
+  - Migration 7 channel_instances/pending; dedupe, claim, retry/backoff, DLQ, restart-safe.
 
 ## Bảng kiểm tra nhanh
 
@@ -114,3 +116,4 @@
 | [#158](https://github.com/admatrixorg/goso/pull/158) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t4.2-consolidation` |  | Gộp khi CI xanh; T5.1 tool song song |
 | [#159](https://github.com/admatrixorg/goso/pull/159) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t5.1-parallel-tools` |  | Gộp khi CI xanh; T5.2 exec/browser/sandbox |
 | [#160](https://github.com/admatrixorg/goso/pull/160) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t5.2-exec-media` |  | Gộp khi CI xanh; T7.1 channel queue |
+| [#161](https://github.com/admatrixorg/goso/pull/161) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t7.1-channel-queue` |  | Gộp khi CI xanh; T7.2 nối adapter ingress + soak |
