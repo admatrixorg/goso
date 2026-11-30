@@ -15,6 +15,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/pipeline"
 	"github.com/mqglobal/goso/gateway/internal/runhub"
+	"github.com/mqglobal/goso/gateway/internal/runservice"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
@@ -185,15 +186,17 @@ func goclawChatSend(ctx context.Context, w *wsWriter, st store.StoreIface, provi
 		}
 		return writeGoClawErr(w, req.ID, "INTERNAL", msg)
 	}
-	if rt == nil || hub == nil {
+	svc := runservice.Default()
+	if hub == nil || (rt == nil && svc == nil) {
 		return goclawChatSendLegacy(ctx, w, st, provider, ag, sess, p.SessionKey, p.Message, req)
 	}
 
 	runID := fmt.Sprintf("run-%d", time.Now().UnixNano())
 	agentKey := eventAgentID(ag)
 	sessionKey := p.SessionKey
+	tenantID := wsIdentityTenant(wsStateFromCtx(ctx))
 	queued, err := hub.Submit(ctx, sessionKey, runID, func(runCtx context.Context) {
-		runCtx = pipeline.WithToolEventSink(runCtx, func(ev pipeline.ToolEvent) {
+		onTool := func(ev pipeline.ToolEvent) {
 			switch ev.Phase {
 			case pipeline.ToolEventCall:
 				_ = emitAgentEvent(w, "activity", agentKey, runID, sessionKey, map[string]any{"phase": "tool", "tool": ev.Name})
@@ -205,15 +208,31 @@ func goclawChatSend(ctx context.Context, w *wsWriter, st store.StoreIface, provi
 					"id": ev.ID, "result": ev.Result, "is_error": ev.IsError,
 				})
 			}
-		})
-		_ = emitAgentEvent(w, "run.started", agentKey, runID, sessionKey, nil)
-		_ = emitAgentEvent(w, "activity", agentKey, runID, sessionKey, map[string]any{"phase": "thinking"})
-		res, chatErr := rt.ChatWithTurn(runCtx, sess.ID, p.Message, "", false, agent.ChatTurn{}, func(delta string) {
+		}
+		onDelta := func(delta string) {
 			if strings.TrimSpace(delta) == "" {
 				return
 			}
 			_ = emitAgentEvent(w, "chunk", agentKey, runID, sessionKey, map[string]any{"content": delta})
-		})
+		}
+		_ = emitAgentEvent(w, "run.started", agentKey, runID, sessionKey, nil)
+		_ = emitAgentEvent(w, "activity", agentKey, runID, sessionKey, map[string]any{"phase": "thinking"})
+		var res *agent.ChatResult
+		var chatErr error
+		if svc != nil {
+			var runRes *runservice.RunResult
+			runRes, chatErr = svc.ExecuteWithID(runCtx, runID, runservice.RunRequest{
+				TenantID: tenantID, AgentID: ag.ID, SessionID: sess.ID, SessionKey: sessionKey,
+				Channel: "ws", Message: p.Message, Turn: agent.ChatTurn{},
+				OnDelta: onDelta, OnTool: onTool,
+			})
+			if runRes != nil {
+				res = runRes.Chat
+			}
+		} else {
+			runCtx = pipeline.WithToolEventSink(runCtx, onTool)
+			res, chatErr = rt.ChatWithTurn(runCtx, sess.ID, p.Message, "", false, agent.ChatTurn{}, onDelta)
+		}
 		switch {
 		case runCtx.Err() != nil:
 			_ = emitAgentEvent(w, "run.cancelled", agentKey, runID, sessionKey, nil)

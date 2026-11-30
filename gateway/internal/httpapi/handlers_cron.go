@@ -15,6 +15,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/billing"
 	"github.com/mqglobal/goso/gateway/internal/cron"
 	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/runservice"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
@@ -294,6 +295,29 @@ func FireSessionChat(rt *agent.Runtime, st store.StoreIface, provider llm.Provid
 			if billing.Exceeded(today, billing.DayLimit()) {
 				return nil
 			}
+		}
+		if svc := runservice.Default(); svc != nil {
+			res, err := svc.Execute(ctx, runservice.RunRequest{
+				TenantID: sess.TenantID, AgentID: sess.AgentID, SessionID: sessionID, Channel: "cron",
+				Message: message,
+			})
+			if err != nil {
+				return err
+			}
+			out := (*agent.ChatResult)(nil)
+			if res != nil {
+				out = res.Chat
+			}
+			name := "echo"
+			if provider != nil {
+				name = provider.Name()
+			}
+			reply := ""
+			if out != nil {
+				reply = out.Reply
+			}
+			recordUsage(meter, sess.AgentID, name, llm.EstimateUsage([]llm.Message{{Role: "user", Content: message}}, reply))
+			return nil
 		}
 		if rt != nil {
 			out, err := rt.Chat(ctx, sessionID, message)

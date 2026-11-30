@@ -14,6 +14,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/agent"
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/runhub"
+	"github.com/mqglobal/goso/gateway/internal/runservice"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
@@ -253,6 +254,66 @@ func TestWSChatAbortCancelsRun(t *testing.T) {
 	last := events[len(events)-1]
 	if last.Type != "run.cancelled" {
 		t.Fatalf("expected run.cancelled, got %+v", events)
+	}
+}
+
+func TestExecuteChatWritesRunRegistry(t *testing.T) {
+	st, err := store.OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ag, err := st.CreateAgent(store.Agent{TenantID: "default", AgentKey: "http-run", DisplayName: "HTTP", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := st.CreateSession(store.Session{TenantID: "default", AgentID: ag.ID, Label: "http-run"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := agent.New(st, nil, nil, nil, llm.Echo{})
+	runservice.SetDefault(runservice.New(st, rt))
+	t.Cleanup(func() { runservice.SetDefault(nil) })
+
+	if _, err := executeChat(context.Background(), "default", rt, sess.ID, "hi", "", false, agent.ChatTurn{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	page, total := store.Runs(st).ListRuns(store.RunQuery{TenantID: "default"})
+	if total != 1 || len(page) != 1 || page[0].Channel != "http" {
+		t.Fatalf("runs = %d/%d %+v", len(page), total, page)
+	}
+}
+
+func TestWSChatWritesRunRegistry(t *testing.T) {
+	st, err := store.OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ag, err := st.CreateAgent(store.Agent{TenantID: "default", AgentKey: "registry", DisplayName: "Registry", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := agent.New(st, nil, nil, nil, llm.Echo{})
+	runservice.SetDefault(runservice.New(st, rt))
+	t.Cleanup(func() { runservice.SetDefault(nil) })
+
+	mux := http.NewServeMux()
+	RegisterWS(mux, st, nil, rt, runhub.New(2))
+	c := dialWSConn(t, mux)
+	connectFrame(t, c)
+
+	sessionKey := "agent:" + ag.ID + ":ws:direct:registry"
+	sendChat(t, c, "r1", ag.ID, sessionKey, "ghi run")
+	readUntil(t, c, func(ev agentEvent, f wsFrameIn) bool {
+		return ev.Type == "run.completed" || ev.Type == "run.failed"
+	})
+	page, total := store.Runs(st).ListRuns(store.RunQuery{TenantID: "default"})
+	if total != 1 || len(page) != 1 {
+		t.Fatalf("runs = %d/%d", len(page), total)
+	}
+	if page[0].Status != store.RunCompleted || page[0].Channel != "ws" || page[0].SessionKey != sessionKey {
+		t.Fatalf("run = %+v", page[0])
 	}
 }
 
