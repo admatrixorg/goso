@@ -535,6 +535,24 @@
       "group_label": null,
       "next_step": "Gộp khi CI xanh; deploy cùng main",
       "note": "Trace/span/timeline + WS status/abort fallback registry."
+    },
+    {
+      "id": "#151",
+      "title": "feat(scheduler): four-lane admission with drain and metrics (T2.1)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/151",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T2.1 / SPEC 187",
+      "head": "feat/187-t2.1-scheduler",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T2.2 thêm queue/session",
+      "note": "4 lane 30/50/100/30; RunService đi qua lane; GET /api/scheduler."
     }
   ]
 }

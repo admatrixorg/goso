@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +34,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/ratelimit"
 	"github.com/mqglobal/goso/gateway/internal/runhub"
 	"github.com/mqglobal/goso/gateway/internal/runservice"
+	"github.com/mqglobal/goso/gateway/internal/scheduler"
 	"github.com/mqglobal/goso/gateway/internal/secrets"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/store"
@@ -42,6 +44,19 @@ import (
 
 // fatalf is log.Fatalf; tests replace it so production refuse does not os.Exit.
 var fatalf = log.Fatalf
+
+var schedulerRef atomic.Pointer[scheduler.Scheduler]
+
+// Drain stops new scheduled work and waits for in-flight runs. The gateway
+// calls it after the HTTP server has stopped accepting requests.
+func Drain(ctx context.Context) error {
+	sc := schedulerRef.Load()
+	if sc == nil {
+		return nil
+	}
+	sc.Close()
+	return sc.Drain(ctx)
+}
 
 // Status describes the assembled gateway handler (no secrets).
 type Status struct {
@@ -165,7 +180,10 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 	obs.SetLogs(logs)
 	rt := agent.New(st, connReg, gate, ev, provider)
 	rt.Observer = obs
-	runservice.SetDefault(runservice.New(st, rt))
+	sc := scheduler.New(scheduler.FromEnv())
+	schedulerRef.Store(sc)
+	httpapi.SetSchedulerStats(func() any { return sc.Snapshot() })
+	runservice.SetDefault(runservice.New(st, rt).WithScheduler(sc))
 	channel.SetTurnRunner(ChannelTurnRunner(rt))
 	mux := httpapi.NewRouter(httpapi.Options{
 		Store: st, Version: version, Provider: provider,

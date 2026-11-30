@@ -25,7 +25,7 @@ flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
   DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n21 thẻ"]
+  REVIEW --> DONE["Done\n22 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -43,7 +43,7 @@ flowchart LR
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>21</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>22</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -86,6 +86,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/148">#148</a></strong> · SPEC T4.3 / SPEC 187<br>feat(runtime): durable cron/heartbeat claims and run logs (T4.3)<br><sub>admatrixmdp · merged 30/11 (0c5b6f1) · MERGED · <code>feat/187-t4.3-durable-runtime-claims</code></sub><br><sub>➡️ Theo dõi lease/log trên prod</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/149">#149</a></strong> · SPEC T1.2 / SPEC 187<br>feat(runtime): one RunService seam for every entrypoint (T1.2)<br><sub>admatrixmdp · merged 30/11 (497ce1f) · MERGED · <code>feat/187-t1.2-run-service</code></sub><br><sub>➡️ T1.3 ghi telemetry từ seam này</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/150">#150</a></strong> · SPEC T1.3 / SPEC 187<br>feat(telemetry): persist trace/span/timeline for every run (T1.3)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t1.3-live-telemetry</code></sub><br><sub>➡️ Gộp khi CI xanh; deploy cùng main</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/151">#151</a></strong> · SPEC T2.1 / SPEC 187<br>feat(scheduler): four-lane admission with drain and metrics (T2.1)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t2.1-scheduler</code></sub><br><sub>➡️ Gộp khi CI xanh; T2.2 thêm queue/session</sub></p>
 </td>
 </tr>
 </tbody>
