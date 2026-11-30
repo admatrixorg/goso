@@ -8,7 +8,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY gateway ./gateway
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-gateway ./gateway/cmd/goso-gateway \
-	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-backfill ./gateway/cmd/goso-backfill \
+	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-backfill ./gateway/cmd/goso-backfill
 
 FROM alpine:3.21
 # python and node are installed so the package manager can install for real.
