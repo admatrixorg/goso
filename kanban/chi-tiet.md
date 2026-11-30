@@ -22,7 +22,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`17`)
+## 5. ✅ Done (`21`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -45,6 +45,14 @@
   - Failover 2 tầng + cooldown; stream không đổi provider sau delta đầu.
 - **[#145](https://github.com/admatrixorg/goso/pull/145)** feat(store): versioned schema ledger + GOSO/GoClaw parity harness (T0.2) (SPEC T0.2 / SPEC 187, `feat/187-t0.2-migrations-parity`, `MERGED`, merged 30/11 (11e8b56)) — *Owner: admatrixmdp* — ➡️ Dùng goso-parity làm cổng đo cho T1.3/T9.2
   - schema_migrations baseline live trên VPS 2; parity 24h/7d đã chạy.
+- **[#147](https://github.com/admatrixorg/goso/pull/147)** feat(store): add run registry table and store (T1.1) (SPEC T1.1 / SPEC 187, `feat/187-t1.1-run-registry`, `MERGED`, merged 30/11 (267c339)) — *Owner: admatrixmdp* — ➡️ Dùng RunStore cho RunService/T1.3
+  - Migration 2: bảng runs + index; CRUD tenant-scoped.
+- **[#148](https://github.com/admatrixorg/goso/pull/148)** feat(runtime): durable cron/heartbeat claims and run logs (T4.3) (SPEC T4.3 / SPEC 187, `feat/187-t4.3-durable-runtime-claims`, `MERGED`, merged 30/11 (0c5b6f1)) — *Owner: admatrixmdp* — ➡️ Theo dõi lease/log trên prod
+  - Migration 3: running_at + cron_run_logs/heartbeat_run_logs; claim DB nguyên tử.
+- **[#149](https://github.com/admatrixorg/goso/pull/149)** feat(runtime): one RunService seam for every entrypoint (T1.2) (SPEC T1.2 / SPEC 187, `feat/187-t1.2-run-service`, `MERGED`, merged 30/11 (497ce1f)) — *Owner: admatrixmdp* — ➡️ T1.3 ghi telemetry từ seam này
+  - Heartbeat thật trên prod đã tạo run completed/channel cron.
+- **[#150](https://github.com/admatrixorg/goso/pull/150)** feat(telemetry): persist trace/span/timeline for every run (T1.3) (SPEC T1.3 / SPEC 187, `feat/187-t1.3-live-telemetry`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; deploy cùng main
+  - Trace/span/timeline + WS status/abort fallback registry.
 
 ## Bảng kiểm tra nhanh
 
@@ -72,3 +80,7 @@
 | [#142](https://github.com/admatrixorg/goso/pull/142) | Done | admatrixmdp | Tính năng | merged 30/11 bằng admin (9d54e58) | MERGED | `feat/187-p0-work-engine` |  | Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1 |
 | [#144](https://github.com/admatrixorg/goso/pull/144) | Done | admatrixmdp | Tính năng | merged 30/11 (8b31f20) | MERGED | `feat/187-t6.1-provider-failover` |  | Đã có trong image 11e8b56; bật fallback model khác khi có nhu cầu |
 | [#145](https://github.com/admatrixorg/goso/pull/145) | Done | admatrixmdp | Vận hành / CI | merged 30/11 (11e8b56) | MERGED | `feat/187-t0.2-migrations-parity` |  | Dùng goso-parity làm cổng đo cho T1.3/T9.2 |
+| [#147](https://github.com/admatrixorg/goso/pull/147) | Done | admatrixmdp | Vận hành / CI | merged 30/11 (267c339) | MERGED | `feat/187-t1.1-run-registry` |  | Dùng RunStore cho RunService/T1.3 |
+| [#148](https://github.com/admatrixorg/goso/pull/148) | Done | admatrixmdp | Vận hành / CI | merged 30/11 (0c5b6f1) | MERGED | `feat/187-t4.3-durable-runtime-claims` |  | Theo dõi lease/log trên prod |
+| [#149](https://github.com/admatrixorg/goso/pull/149) | Done | admatrixmdp | Tính năng | merged 30/11 (497ce1f) | MERGED | `feat/187-t1.2-run-service` |  | T1.3 ghi telemetry từ seam này |
+| [#150](https://github.com/admatrixorg/goso/pull/150) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t1.3-live-telemetry` |  | Gộp khi CI xanh; deploy cùng main |

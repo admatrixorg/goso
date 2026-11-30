@@ -50,12 +50,13 @@ type Run struct {
 
 // RunQuery filters the operator run list. Zero Limit uses DefaultRunListLimit.
 type RunQuery struct {
-	TenantID  string
-	AgentID   string
-	SessionID string
-	Status    string
-	Limit     int
-	Offset    int
+	TenantID   string
+	AgentID    string
+	SessionID  string
+	SessionKey string
+	Status     string
+	Limit      int
+	Offset     int
 }
 
 // DefaultRunListLimit bounds one run-list page.
@@ -66,6 +67,7 @@ const DefaultRunListLimit = 100
 type RunStore interface {
 	InsertRun(Run) error
 	UpdateRun(Run) error
+	UpdateRunStatus(tenant, id, status, errMsg string) error
 	GetRun(tenant, id string) (*Run, error)
 	ListRuns(RunQuery) ([]*Run, int)
 }
@@ -168,6 +170,24 @@ func (s *SQLiteStore) UpdateRun(r Run) error {
 	return nil
 }
 
+// UpdateRunStatus changes only the terminal status of one run. It is used by
+// the WS abort fallback when the in-memory hub no longer owns the run.
+func (s *SQLiteStore) UpdateRunStatus(tenant, id, status, errMsg string) error {
+	if strings.TrimSpace(id) == "" {
+		return errors.New("run id is required")
+	}
+	res, err := s.db.Exec(`UPDATE runs SET status=?, error=?, completed_at=? WHERE id=? AND tenant_id=?`,
+		status, errMsg, formatTime(time.Now()), id, NormalizeTenant(tenant))
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // GetRun reads one run scoped to a tenant.
 func (s *SQLiteStore) GetRun(tenant, id string) (*Run, error) {
 	row := s.db.QueryRow(`SELECT `+runColumns+` FROM runs WHERE id=? AND tenant_id=?`, id, NormalizeTenant(tenant))
@@ -193,6 +213,10 @@ func (s *SQLiteStore) ListRuns(q RunQuery) ([]*Run, int) {
 	if strings.TrimSpace(q.SessionID) != "" {
 		where = append(where, `session_id=?`)
 		args = append(args, q.SessionID)
+	}
+	if strings.TrimSpace(q.SessionKey) != "" {
+		where = append(where, `session_key=?`)
+		args = append(args, q.SessionKey)
 	}
 	if strings.TrimSpace(q.Status) != "" {
 		where = append(where, `status=?`)

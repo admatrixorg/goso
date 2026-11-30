@@ -62,6 +62,16 @@ func TestExecuteWritesCompletedRun(t *testing.T) {
 	if got.Status != store.RunCompleted || got.Channel != "http" || got.OutputPreview == "" {
 		t.Fatalf("run = %+v", got)
 	}
+	ts := store.Telemetry(st)
+	if ts == nil {
+		t.Fatal("telemetry store missing")
+	}
+	if traces, total := ts.ListTraces("default", "", "", 10, 0); total != 1 || len(traces) != 1 {
+		t.Fatalf("traces = %d/%d", len(traces), total)
+	}
+	if timeline := ts.ListRunTimeline("default", res.RunID, 10); len(timeline) < 2 {
+		t.Fatalf("timeline = %+v", timeline)
+	}
 }
 
 func TestExecuteWithIDKeepsRunID(t *testing.T) {

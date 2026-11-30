@@ -59,6 +59,13 @@ func TestRunRegistryCRUD(t *testing.T) {
 	if err := rs.UpdateRun(Run{ID: "missing", TenantID: "tenant-a"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing update = %v", err)
 	}
+	if err := rs.UpdateRunStatus("tenant-a", "run-1", RunCancelled, "cancelled"); err != nil {
+		t.Fatal(err)
+	}
+	got, err = rs.GetRun("tenant-a", "run-1")
+	if err != nil || got.Status != RunCancelled || got.Error != "cancelled" {
+		t.Fatalf("status update = %+v, %v", got, err)
+	}
 }
 
 func TestRunRegistryListAndTenantScope(t *testing.T) {
