@@ -6,10 +6,12 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/mqglobal/goso/gateway/internal/agent"
+	"github.com/mqglobal/goso/gateway/internal/eventbus"
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/scheduler"
 	"github.com/mqglobal/goso/gateway/internal/store"
@@ -148,6 +150,32 @@ func TestExecuteWritesUsageAttribution(t *testing.T) {
 	}
 	if !strings.HasSuffix(found.BucketHour, ":00:00Z") {
 		t.Fatalf("bucket_hour = %q", found.BucketHour)
+	}
+}
+
+func TestExecutePublishesRunCompleted(t *testing.T) {
+	st, a, sess := testStore(t)
+	rt := agent.New(st, nil, nil, nil, llm.Echo{})
+	bus := eventbus.New(eventbus.Config{Workers: 1, Queue: 10, Retries: 0, DedupWindow: time.Minute})
+	var got atomic.Int32
+	bus.Subscribe("run.completed", func(context.Context, eventbus.Event) error {
+		got.Add(1)
+		return nil
+	})
+	bus.Start(context.Background())
+	svc := New(st, rt).WithEvents(bus)
+	if _, err := svc.Execute(context.Background(), RunRequest{
+		TenantID: "default", AgentID: a.ID, SessionID: sess.ID, Message: "event",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := bus.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got.Load() != 1 {
+		t.Fatalf("run.completed handler calls = %d", got.Load())
 	}
 }
 

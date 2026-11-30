@@ -643,6 +643,24 @@
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T4.1 event bus",
       "note": "Cap check+reservation trước provider; release khi fail; pricing micros; event API."
+    },
+    {
+      "id": "#157",
+      "title": "feat(eventbus): workers, retry, dedup and drain (T4.1)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/157",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T4.1 / SPEC 187",
+      "head": "feat/187-t4.1-event-bus",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T4.2 consolidation",
+      "note": "2 worker, queue 1000, retry 3, dedup 5m, drain; run events."
     }
   ]
 }

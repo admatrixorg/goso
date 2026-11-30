@@ -25,7 +25,7 @@ flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
   DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n27 thẻ"]
+  REVIEW --> DONE["Done\n28 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -43,7 +43,7 @@ flowchart LR
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>27</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>28</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -92,6 +92,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/154">#154</a></strong> · SPEC T3.1 / SPEC 187<br>feat(usage): attribute every run to session/model/channel (T3.1)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t3.1-usage-attribution</code></sub><br><sub>➡️ Gộp khi CI xanh; T3.2 snapshot/rollup</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/155">#155</a></strong> · SPEC T3.2 / SPEC 187<br>feat(usage): hourly/daily snapshots with idempotent rollup (T3.2)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t3.2-usage-snapshots</code></sub><br><sub>➡️ Gộp khi CI xanh; T3.3 cap/pricing</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/156">#156</a></strong> · SPEC T3.3 / SPEC 187<br>feat(usage): pre-provider caps, reservations and pricing (T3.3)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t3.3-usage-caps</code></sub><br><sub>➡️ Gộp khi CI xanh; T4.1 event bus</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/157">#157</a></strong> · SPEC T4.1 / SPEC 187<br>feat(eventbus): workers, retry, dedup and drain (T4.1)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t4.1-event-bus</code></sub><br><sub>➡️ Gộp khi CI xanh; T4.2 consolidation</sub></p>
 </td>
 </tr>
 </tbody>

@@ -23,6 +23,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/config"
 	"github.com/mqglobal/goso/gateway/internal/connector"
 	"github.com/mqglobal/goso/gateway/internal/cron"
+	"github.com/mqglobal/goso/gateway/internal/eventbus"
 	"github.com/mqglobal/goso/gateway/internal/eventstore"
 	"github.com/mqglobal/goso/gateway/internal/heartbeat"
 	"github.com/mqglobal/goso/gateway/internal/httpapi"
@@ -46,16 +47,21 @@ import (
 var fatalf = log.Fatalf
 
 var schedulerRef atomic.Pointer[scheduler.Scheduler]
+var eventBusRef atomic.Pointer[eventbus.Bus]
 
 // Drain stops new scheduled work and waits for in-flight runs. The gateway
 // calls it after the HTTP server has stopped accepting requests.
 func Drain(ctx context.Context) error {
-	sc := schedulerRef.Load()
-	if sc == nil {
-		return nil
+	if sc := schedulerRef.Load(); sc != nil {
+		sc.Close()
+		if err := sc.Drain(ctx); err != nil {
+			return err
+		}
 	}
-	sc.Close()
-	return sc.Drain(ctx)
+	if bus := eventBusRef.Load(); bus != nil {
+		return bus.Drain(ctx)
+	}
+	return nil
 }
 
 // Status describes the assembled gateway handler (no secrets).
@@ -183,7 +189,11 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 	sc := scheduler.New(scheduler.FromEnv())
 	schedulerRef.Store(sc)
 	httpapi.SetSchedulerStats(func() any { return sc.Snapshot() })
-	runservice.SetDefault(runservice.New(st, rt).WithScheduler(sc))
+	bus := eventbus.New(eventbus.DefaultConfig())
+	bus.Start(context.Background())
+	eventBusRef.Store(bus)
+	httpapi.SetEventBusStats(func() any { return bus.Stats() })
+	runservice.SetDefault(runservice.New(st, rt).WithScheduler(sc).WithEvents(bus))
 	channel.SetTurnRunner(ChannelTurnRunner(rt))
 	mux := httpapi.NewRouter(httpapi.Options{
 		Store: st, Version: version, Provider: provider,
