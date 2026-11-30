@@ -18,7 +18,7 @@ import (
 
 func TestCatalog_Tools(t *testing.T) {
 	got := Catalog()
-	if len(got) != 16+len(mediaCatalog) {
+	if len(got) != 18+len(mediaCatalog) {
 		t.Fatalf("len %d", len(got))
 	}
 	byName := map[string]Spec{}
@@ -26,7 +26,7 @@ func TestCatalog_Tools(t *testing.T) {
 		byName[s.Name] = s
 	}
 	want := []string{
-		ToolWebSearch, ToolWebFetch, ToolSandbox, ToolBrowser, ToolMedia, ToolImageGen, ToolTTS,
+		ToolWebSearch, ToolWebFetch, ToolSandbox, ToolBrowser, ToolMedia, ToolCreatePPTX, ToolWait, ToolImageGen, ToolTTS,
 		ToolUseSkill, ToolSkillSearch, ToolReadFile, ToolWriteFile, ToolListFiles, ToolEdit, ToolSendFile,
 		ToolSearch, ToolGlob, ToolDatetime, ToolMessage,
 	}
@@ -44,8 +44,11 @@ func TestCatalog_Tools(t *testing.T) {
 	if byName[ToolListFiles].RequiresApproval || byName[ToolSendFile].RequiresApproval || byName[ToolSearch].RequiresApproval || byName[ToolGlob].RequiresApproval {
 		t.Fatal("list_files/send_file/search/glob must not require approval")
 	}
-	if !byName[ToolSandbox].RequiresApproval || !byName[ToolBrowser].RequiresApproval || !byName[ToolMedia].RequiresApproval {
-		t.Fatal("sandbox/browser/media require approval")
+	if !byName[ToolSandbox].RequiresApproval || !byName[ToolBrowser].RequiresApproval || !byName[ToolMedia].RequiresApproval || !byName[ToolCreatePPTX].RequiresApproval {
+		t.Fatal("sandbox/browser/media/create_pptx require approval")
+	}
+	if byName[ToolWait].RequiresApproval {
+		t.Fatal("wait must not require approval")
 	}
 	if !byName[ToolImageGen].RequiresApproval {
 		t.Fatal("legacy image_gen requires approval")

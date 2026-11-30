@@ -698,6 +698,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T5.2 exec/browser/sandbox",
       "note": "8 tool song song read-only; state/hook tuần tự; cache tools/list 5m; iter 30."
+    },
+    {
+      "id": "#160",
+      "title": "feat(tools): create_pptx + wait, sandbox/browser/media gap (T5.2)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/160",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T5.2 / SPEC 187",
+      "head": "feat/187-t5.2-exec-media",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T7.1 channel queue",
+      "note": "create_pptx OOXML trong jail + approval; wait 60s; sandbox/browser/media giữ nguyên."
     }
   ]
 };

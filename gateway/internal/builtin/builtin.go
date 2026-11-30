@@ -22,6 +22,8 @@ const (
 	ToolSandbox     = "sandbox"
 	ToolBrowser     = "browser"
 	ToolMedia       = "media"
+	ToolCreatePPTX  = "create_pptx"
+	ToolWait        = "wait"
 	ToolImageGen    = "image_gen"
 	ToolTTS         = "tts"
 	ToolUseSkill    = "use_skill"
@@ -79,6 +81,18 @@ var catalog = []Spec{
 		Description:      "Local ffmpeg health or workspace-jailed transcode {in,out}. Runs when GOSO_FFMPEG is an existing file, or ffmpeg is on PATH and GOSO_MEDIA=1. Missing ffmpeg → not_configured. Never a paid API.",
 		RequiresApproval: true,
 		InputSchema:      json.RawMessage(`{"type":"object","properties":{"in":{"type":"string"},"out":{"type":"string"}}}`),
+	},
+	{
+		Name:             ToolCreatePPTX,
+		Description:      "Create a .pptx inside GOSO_WORKSPACE from structured slides. Requires approval. No external service.",
+		RequiresApproval: true,
+		InputSchema:      json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"slides":{"type":"array"}},"required":["slides"]}`),
+	},
+	{
+		Name:             ToolWait,
+		Description:      "Wait for seconds/ms (cap 60s) without holding a tool slot. Useful for polling workflows.",
+		RequiresApproval: false,
+		InputSchema:      json.RawMessage(`{"type":"object","properties":{"seconds":{"type":"integer"},"ms":{"type":"integer"}}}`),
 	},
 	// image_gen and tts live in media_tools.go (mediaCatalog).
 	{
@@ -202,6 +216,10 @@ func Configured(name string) bool {
 		return ffmpegBin() != ""
 	case ToolImageGen, ToolTTS, ToolCreateImage, ToolReadImage, ToolReadDocument, ToolReadVideo, ToolReadAudio, ToolSTT:
 		return mediaToolConfigured(name)
+	case ToolCreatePPTX:
+		return workspaceConfigured()
+	case ToolWait:
+		return true
 	default:
 		return false
 	}
@@ -309,6 +327,10 @@ func Invoke(ctx context.Context, name string, args map[string]any, uiEnabled boo
 		return invokeSandbox(ctx, args)
 	case ToolBrowser:
 		return invokeBrowser(ctx, args)
+	case ToolCreatePPTX:
+		return invokeCreatePPTX(ctx, args)
+	case ToolWait:
+		return invokeWait(ctx, args)
 	case ToolImageGen, ToolTTS, ToolCreateImage, ToolReadImage, ToolReadDocument, ToolReadVideo, ToolReadAudio, ToolSTT:
 		return invokeMediaTool(ctx, name, args, uiEnabled)
 	default:
