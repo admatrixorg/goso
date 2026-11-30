@@ -42,4 +42,19 @@ func TestPostgresOpsTimestamptzShadow(t *testing.T) {
 	if err := st.db.QueryRow(`SELECT count(*) FROM pg_indexes WHERE schemaname=current_schema() AND indexname='idx_agents_created_at_ts'`).Scan(&idx); err != nil || idx != 1 {
 		t.Fatalf("timestamp index = %d, %v", idx, err)
 	}
+
+	// Legacy usage rows with an empty event_time still get a shadow from created_at.
+	if _, err := st.db.Exec(`INSERT INTO usage_events(id, tenant_id, event_time, created_at) VALUES('ue-fallback','default','',?)`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.migrateOpsTimestamps(); err != nil {
+		t.Fatal(err)
+	}
+	var shadowEvent *time.Time
+	if err := st.db.QueryRow(`SELECT event_time_ts FROM usage_events WHERE id='ue-fallback'`).Scan(&shadowEvent); err != nil {
+		t.Fatal(err)
+	}
+	if shadowEvent == nil {
+		t.Fatal("usage_events.event_time_ts fallback did not populate")
+	}
 }
