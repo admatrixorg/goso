@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- T8.2: migration 9 lookup indexes; idempotent `goso-backfill` (vault links, usage rollups, data_migrations); Postgres timestamptz shadow columns + sync triggers for 19 timestamp columns; image ships backfill. 
 - Migration 8 P0 ops schema: subagent_tasks, channel memory extraction, hook_agents, usage rollups/cap counters/reservations, agent shares/profiles/overrides, tenant hook budget, skill metrics/config/grants, MCP access/credentials/grants. T8.1 / SPEC 187.
 - Channel ops: per-tenant/channel rate limiter, live Manager status in channels.status, and a 12-config accelerated soak harness (600/2400 messages, 0 lost, dedupe). T7.2 / SPEC 187.
 - Durable channel queue: migration 7 adds channel_instances/channel_pending_messages; dedupe, atomic claim, retry/backoff/dead-letter, restart-safe worker. T7.1 / SPEC 187.

@@ -7,7 +7,9 @@ RUN apk add --no-cache ca-certificates git
 COPY go.mod go.sum ./
 RUN go mod download
 COPY gateway ./gateway
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-gateway ./gateway/cmd/goso-gateway
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-gateway ./gateway/cmd/goso-gateway \
+	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-backfill ./gateway/cmd/goso-backfill \
+	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-backfill ./gateway/cmd/goso-backfill
 
 FROM alpine:3.21
 # python and node are installed so the package manager can install for real.
@@ -21,6 +23,8 @@ ENV PATH="/opt/pyenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin
 	PIP_NO_CACHE_DIR=1 \
 	PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY --from=build /out/goso-gateway /usr/local/bin/goso-gateway
+COPY --from=build /out/goso-backfill /usr/local/bin/goso-backfill
+COPY --from=build /out/goso-backfill /usr/local/bin/goso-backfill
 USER goso
 WORKDIR /data
 VOLUME /data
