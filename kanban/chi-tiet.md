@@ -22,7 +22,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`22`)
+## 5. ✅ Done (`23`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -55,6 +55,8 @@
   - Trace/span/timeline + WS status/abort fallback registry.
 - **[#151](https://github.com/admatrixorg/goso/pull/151)** feat(scheduler): four-lane admission with drain and metrics (T2.1) (SPEC T2.1 / SPEC 187, `feat/187-t2.1-scheduler`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T2.2 thêm queue/session
   - 4 lane 30/50/100/30; RunService đi qua lane; GET /api/scheduler.
+- **[#152](https://github.com/admatrixorg/goso/pull/152)** feat(runhub): session queue modes, debounce, abort, stop-all (T2.2) (SPEC T2.2 / SPEC 187, `feat/187-t2.2-session-queue`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T2.3 load gate
+  - Cap 10; queue/followup/interrupt; debounce; stopall; abort->next.
 
 ## Bảng kiểm tra nhanh
 
@@ -87,3 +89,4 @@
 | [#149](https://github.com/admatrixorg/goso/pull/149) | Done | admatrixmdp | Tính năng | merged 30/11 (497ce1f) | MERGED | `feat/187-t1.2-run-service` |  | T1.3 ghi telemetry từ seam này |
 | [#150](https://github.com/admatrixorg/goso/pull/150) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t1.3-live-telemetry` |  | Gộp khi CI xanh; deploy cùng main |
 | [#151](https://github.com/admatrixorg/goso/pull/151) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t2.1-scheduler` |  | Gộp khi CI xanh; T2.2 thêm queue/session |
+| [#152](https://github.com/admatrixorg/goso/pull/152) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t2.2-session-queue` |  | Gộp khi CI xanh; T2.3 load gate |

@@ -23,6 +23,23 @@ func handleGoClawChat(ctx context.Context, w *wsWriter, st store.StoreIface, pro
 	switch req.Method {
 	case "chat.send":
 		return goclawChatSend(ctx, w, st, provider, rt, hub, req)
+	case "chat.stopall", "chat.stopAll":
+		var p struct {
+			SessionKey string `json:"sessionKey"`
+		}
+		if len(req.Params) > 0 {
+			_ = json.Unmarshal(req.Params, &p)
+		}
+		key := strings.TrimSpace(p.SessionKey)
+		n := 0
+		if hub != nil {
+			if key == "" {
+				n = hub.StopAllSessions()
+			} else {
+				n = hub.StopAll(key)
+			}
+		}
+		return writeGoClaw(w, req.ID, map[string]any{"stopped": n, "ok": true})
 	case "chat.history":
 		return goclawChatHistory(w, st, req, wsScopeTenant(wsStateFromCtx(ctx)))
 	case "chat.abort":
@@ -172,6 +189,8 @@ func goclawChatSend(ctx context.Context, w *wsWriter, st store.StoreIface, provi
 		Message    string `json:"message"`
 		AgentID    string `json:"agentId"`
 		SessionKey string `json:"sessionKey"`
+		Mode       string `json:"mode"`
+		DebounceMS int    `json:"debounceMs"`
 	}
 	if len(req.Params) > 0 {
 		_ = json.Unmarshal(req.Params, &p)
@@ -214,7 +233,14 @@ func goclawChatSend(ctx context.Context, w *wsWriter, st store.StoreIface, provi
 	agentKey := eventAgentID(ag)
 	sessionKey := p.SessionKey
 	tenantID := wsIdentityTenant(wsStateFromCtx(ctx))
-	queued, err := hub.Submit(ctx, sessionKey, runID, func(runCtx context.Context) {
+	mode := runhub.Mode(strings.TrimSpace(p.Mode))
+	switch mode {
+	case "", runhub.ModeQueue, runhub.ModeFollowup, runhub.ModeInterrupt:
+	default:
+		return writeGoClawErr(w, req.ID, "INVALID_REQUEST", "mode must be queue, followup or interrupt")
+	}
+	debounce := time.Duration(p.DebounceMS) * time.Millisecond
+	sub, err := hub.SubmitWith(ctx, sessionKey, runID, runhub.SubmitOptions{Mode: mode, Debounce: debounce}, func(runCtx context.Context) {
 		onTool := func(ev pipeline.ToolEvent) {
 			switch ev.Phase {
 			case pipeline.ToolEventCall:
@@ -271,7 +297,9 @@ func goclawChatSend(ctx context.Context, w *wsWriter, st store.StoreIface, provi
 		}
 		return writeGoClawErr(w, req.ID, "INTERNAL", err.Error())
 	}
-	return writeGoClaw(w, req.ID, map[string]any{"runId": runID, "queued": queued})
+	return writeGoClaw(w, req.ID, map[string]any{
+		"runId": runID, "queued": sub.Queued, "dropped": sub.Dropped, "interrupted": sub.Interrupted,
+	})
 }
 
 // goclawChatSendLegacy is the previous raw-LLM path: one LLM call with the
