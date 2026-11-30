@@ -44,7 +44,7 @@ func OpenPostgres(dsn string) (*PostgresStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(16)
+	db.SetMaxOpenConns(32)
 	db.SetConnMaxLifetime(time.Hour)
 	ctx, cancel := context.WithTimeout(context.Background(), postgresPingTimeout)
 	defer cancel()

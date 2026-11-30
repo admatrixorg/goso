@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- T9.1: Postgres advisory leases make cron/heartbeat/channel/queue/usage/consolidation loops single-owner across replicas; `/readyz` + drain flag for rolling deploys; Postgres pool 32. 
 - T8.2: migration 9 lookup indexes; idempotent `goso-backfill` (vault links, usage rollups, data_migrations); Postgres timestamptz shadow columns + sync triggers for 19 timestamp columns; image ships backfill. 
 - Migration 8 P0 ops schema: subagent_tasks, channel memory extraction, hook_agents, usage rollups/cap counters/reservations, agent shares/profiles/overrides, tenant hook budget, skill metrics/config/grants, MCP access/credentials/grants. T8.1 / SPEC 187.
 - Channel ops: per-tenant/channel rate limiter, live Manager status in channels.status, and a 12-config accelerated soak harness (600/2400 messages, 0 lost, dedupe). T7.2 / SPEC 187.

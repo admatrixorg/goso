@@ -30,6 +30,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/eventstore"
 	"github.com/mqglobal/goso/gateway/internal/heartbeat"
 	"github.com/mqglobal/goso/gateway/internal/httpapi"
+	"github.com/mqglobal/goso/gateway/internal/lease"
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/logstore"
 	"github.com/mqglobal/goso/gateway/internal/observe"
@@ -55,6 +56,7 @@ var eventBusRef atomic.Pointer[eventbus.Bus]
 // Drain stops new scheduled work and waits for in-flight runs. The gateway
 // calls it after the HTTP server has stopped accepting requests.
 func Drain(ctx context.Context) error {
+	draining.Store(true)
 	if sc := schedulerRef.Load(); sc != nil {
 		sc.Close()
 		if err := sc.Drain(ctx); err != nil {
@@ -196,7 +198,10 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 	bus := eventbus.New(eventbus.DefaultConfig())
 	bus.Start(context.Background())
 	eventBusRef.Store(bus)
-	consolidation.New(st, bus, consolidation.DefaultConfig()).Start(context.Background())
+	go lease.Loop(context.Background(), st, "consolidation", func(ctx context.Context) {
+		consolidation.New(st, bus, consolidation.DefaultConfig()).Start(ctx)
+		<-ctx.Done()
+	})
 	httpapi.SetEventBusStats(func() any { return bus.Stats() })
 	runservice.SetDefault(runservice.New(st, rt).WithScheduler(sc).WithEvents(bus))
 	turnRunner := ChannelTurnRunner(rt)
@@ -211,7 +216,9 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 		_, err := turnRunner(ctx, msg.SessionID, msg.Body)
 		return err
 	}, channelqueue.DefaultConfig())
-	go queueWorker.Start(context.Background())
+	go lease.Loop(context.Background(), st, "channel-queue", func(ctx context.Context) {
+		queueWorker.Start(ctx)
+	})
 	mux := httpapi.NewRouter(httpapi.Options{
 		Store: st, Version: version, Provider: provider,
 		Registry: connReg, Gate: gate, Events: ev, Logs: logs, Runtime: rt, Meter: meter,
@@ -308,18 +315,33 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 	}
 	obs.Register(mux)
 	if !testing.Testing() {
-		go chMgr.StartAll(context.Background())
-		go httpapi.StartConfiguredZaloListeners(st)
-		go cron.Loop(context.Background(), st, rt.CronFire)
-		go heartbeatLoop(context.Background(), st, rt.CronFire)
+		go lease.Loop(context.Background(), st, "channels", func(ctx context.Context) {
+			chMgr.StartAll(ctx)
+			httpapi.StartConfiguredZaloListeners(st)
+			<-ctx.Done()
+		})
+		go lease.Loop(context.Background(), st, "cron", func(ctx context.Context) {
+			cron.Loop(ctx, st, rt.CronFire)
+		})
+		go lease.Loop(context.Background(), st, "heartbeat-run", func(ctx context.Context) {
+			heartbeatLoop(ctx, st, rt.CronFire)
+		})
 		if heartbeat.Enabled() {
-			go heartbeat.Loop(context.Background(), obs)
+			go lease.Loop(context.Background(), st, "heartbeat-scheduler", func(ctx context.Context) {
+				heartbeat.Loop(ctx, obs)
+			})
 		}
 		if team.AutoEnabled() {
-			go team.Loop(context.Background(), st)
+			go lease.Loop(context.Background(), st, "team-evolve", func(ctx context.Context) {
+				team.Loop(ctx, st)
+			})
 		}
-		go pipeline.PruneLoop(context.Background(), st)
-		go pipeline.IdleFlushLoop(context.Background(), st, provider)
+		go lease.Loop(context.Background(), st, "pipeline-prune", func(ctx context.Context) {
+			pipeline.PruneLoop(ctx, st)
+		})
+		go lease.Loop(context.Background(), st, "pipeline-idle-flush", func(ctx context.Context) {
+			pipeline.IdleFlushLoop(ctx, st, provider)
+		})
 	}
 	return mux, pairing
 }
@@ -372,7 +394,7 @@ func New(st store.StoreIface, version string) (http.Handler, Status) {
 	}
 	handler = obs.Middleware(handler)
 
-	return handler, Status{
+	return readiness(handler), Status{
 		Provider:  provider.Name(),
 		HasReal:   provider.Name() != "echo",
 		Auth:      adminToken != "" || viewToken != "",

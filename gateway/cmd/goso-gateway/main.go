@@ -22,6 +22,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/bridge"
 	"github.com/mqglobal/goso/gateway/internal/config"
 	"github.com/mqglobal/goso/gateway/internal/health"
+	"github.com/mqglobal/goso/gateway/internal/lease"
 	"github.com/mqglobal/goso/gateway/internal/pipeline"
 	"github.com/mqglobal/goso/gateway/internal/replycheck"
 	"github.com/mqglobal/goso/gateway/internal/security"
@@ -275,10 +276,14 @@ func runGateway(args []string) {
 
 	convertCtx, convertStop := context.WithCancel(context.Background())
 	defer convertStop()
-	go usage.Loop(convertCtx, st, time.Hour)
+	go lease.Loop(convertCtx, st, "usage-rollup", func(ctx context.Context) {
+		usage.Loop(ctx, st, time.Hour)
+	})
 	if vault.DoclingEnabled() {
 		worker := vault.NewConvertWorker(st, vault.Dir())
-		go worker.Loop(convertCtx)
+		go lease.Loop(convertCtx, st, "vault-convert", func(ctx context.Context) {
+			worker.Loop(ctx)
+		})
 		log.Printf("vault docling: on")
 	}
 	// Vector search is optional: a missing env, a bad env or a store without
