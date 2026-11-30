@@ -31,9 +31,9 @@
 | T8.1 | Done | PR #164; migration 8 P0 ops tables + indexes, idempotent |
 | T8.2 | Done | PR #165; migration 9 indexes, backfill command, timestamptz shadow + triggers |
 | T9.1 | Done | PR #169; advisory lease cho background loops, /readyz + drain, pool 32 |
-| T9.2 | Todo | Rollout + parity report 7 ngày |
+| T9.2 | Done | PR #171; parity tool trong image, báo cáo 7d + rollback; 2 KPI còn thiếu |
 
-**Frontier hiện tại:** T9.2.
+**Frontier hiện tại:** Không còn ticket P0–P1.5; chờ 7 ngày soak/GoClaw import để đóng KPI.
 
 ## 2. Đồ thị ticket
 
