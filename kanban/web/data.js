@@ -788,6 +788,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T9.1 ops/scale",
       "note": "Migration 9 indexes; goso-backfill; 19 timestamptz shadow + trigger; idempotent."
+    },
+    {
+      "id": "#169",
+      "title": "feat(ops): advisory leases for replicas + readiness drain (T9.1)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/169",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T9.1 / SPEC 187",
+      "head": "feat/187-t9.1-replicas-lease",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T9.2 rollout + parity",
+      "note": "Postgres advisory lease cho 11 loop; /readyz 503 khi drain; pool 32."
     }
   ]
 };

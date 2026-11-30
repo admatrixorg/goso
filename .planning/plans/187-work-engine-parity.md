@@ -30,9 +30,10 @@
 | T7.2 | Done | PR #162; rate limiter, live channel status, soak 12x50/12x200 0 mất |
 | T8.1 | Done | PR #164; migration 8 P0 ops tables + indexes, idempotent |
 | T8.2 | Done | PR #165; migration 9 indexes, backfill command, timestamptz shadow + triggers |
-| T9.1–T9.2 | Todo | Chờ triển khai theo graph |
+| T9.1 | Done | PR #169; advisory lease cho background loops, /readyz + drain, pool 32 |
+| T9.2 | Todo | Rollout + parity report 7 ngày |
 
-**Frontier hiện tại:** T9.1, T9.2.
+**Frontier hiện tại:** T9.2.
 
 ## 2. Đồ thị ticket
 

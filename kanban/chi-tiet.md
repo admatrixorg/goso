@@ -22,7 +22,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`35`)
+## 5. ✅ Done (`36`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -81,6 +81,8 @@
   - Migration 8: subagent, channel memory, usage rollups/caps, shares/grants/MCP; idempotent.
 - **[#165](https://github.com/admatrixorg/goso/pull/165)** feat(store): backfill, timestamptz shadow and FK indexes (T8.2) (SPEC T8.2 / SPEC 187, `feat/187-t8.2-backfill-timestamps`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T9.1 ops/scale
   - Migration 9 indexes; goso-backfill; 19 timestamptz shadow + trigger; idempotent.
+- **[#169](https://github.com/admatrixorg/goso/pull/169)** feat(ops): advisory leases for replicas + readiness drain (T9.1) (SPEC T9.1 / SPEC 187, `feat/187-t9.1-replicas-lease`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T9.2 rollout + parity
+  - Postgres advisory lease cho 11 loop; /readyz 503 khi drain; pool 32.
 
 ## Bảng kiểm tra nhanh
 
@@ -126,3 +128,4 @@
 | [#162](https://github.com/admatrixorg/goso/pull/162) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t7.2-channel-soak` |  | Gộp khi CI xanh; T8.1 bảng vận hành |
 | [#164](https://github.com/admatrixorg/goso/pull/164) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t8.1-ops-tables` |  | Gộp khi CI xanh; T8.2 backfill/FK |
 | [#165](https://github.com/admatrixorg/goso/pull/165) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t8.2-backfill-timestamps` |  | Gộp khi CI xanh; T9.1 ops/scale |
+| [#169](https://github.com/admatrixorg/goso/pull/169) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t9.1-replicas-lease` |  | Gộp khi CI xanh; T9.2 rollout + parity |
