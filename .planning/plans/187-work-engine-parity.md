@@ -18,9 +18,10 @@
 | T4.3 | Done | PR #148 squash `0c5b6f1`; claim DB nguyên tử + run logs, tests xanh |
 | T2.1 | Done | PR #151; 4 lane 30/50/100/30, queue/drain/metric, RunService đi qua lane |
 | T2.2 | Done | PR #152; cap 10, queue/followup/interrupt, debounce, abort, stop-all |
-| T2.3–T9.2 | Todo | Chờ triển khai theo graph |
+| T2.3 | Done | PR #153; 50/100 run, 0 lỗi, p95 124.7ms/734.5ms, heap 2.2MB; GoClaw side-by-side ở T9.2 |
+| T3.1–T9.2 | Todo | Chờ triển khai theo graph |
 
-**Frontier hiện tại:** T2.3, T3.1, T4.1, T5.1, T8.1.
+**Frontier hiện tại:** T3.1, T4.1, T5.1, T8.1.
 
 ## 2. Đồ thị ticket
 

@@ -572,6 +572,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T2.3 load gate",
       "note": "Cap 10; queue/followup/interrupt; debounce; stopall; abort->next."
+    },
+    {
+      "id": "#153",
+      "title": "feat(loadtest): 50/100-run load gate and report (T2.3)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/153",
+      "kind": "pr",
+      "stream": "van-hanh",
+      "spec": "T2.3 / SPEC 187",
+      "head": "feat/187-t2.3-load-gate",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; GoClaw side-by-side ở T9.2",
+      "note": "50/100 run 0 lỗi; p95 124.7/734.5ms; heap 2.2MB."
     }
   ]
 };

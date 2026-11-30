@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- Load gate command `goso-loadtest` + `scripts/loadtest/run.sh`: 50/100 concurrent turns through RunService + scheduler, p50/p95/p99, heap/Sys and DB pool report. T2.3 / SPEC 187.
 - Session queue modes: cap 10, queue/followup/interrupt, 800ms-capable debounce, abort and global stop-all over WS `chat.send` / `chat.stopall`. T2.2 / SPEC 187.
 - Four-lane scheduler: `main/subagent/team/cron` defaults 30/50/100/30 with env overrides, queue backpressure, drain on shutdown and `GET /api/scheduler` metrics; RunService admits every run through a lane. T2.1 / SPEC 187.
 - Live run telemetry: every run writes one trace, its spans and a replayable timeline; WS status/abort fall back to the run registry when the in-memory hub is empty. T1.3 / SPEC 187.
