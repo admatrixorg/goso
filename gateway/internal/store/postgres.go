@@ -285,7 +285,7 @@ func (s *PostgresStore) migratePostgres() error {
 		return fmt.Errorf("postgres migrate vault access: %w", err)
 	}
 	s.migrateVaultVectors()
-	if err := schemamigrate.Ensure(context.Background(), s.db.db, "postgres", schemamigrate.Baseline); err != nil {
+	if err := schemamigrate.Ensure(context.Background(), s.db.db, "postgres", storeMigrations()); err != nil {
 		return fmt.Errorf("postgres migrate ledger: %w", err)
 	}
 	return nil
