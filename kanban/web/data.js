@@ -662,6 +662,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T4.2 consolidation",
       "note": "2 worker, queue 1000, retry 3, dedup 5m, drain; run events."
+    },
+    {
+      "id": "#158",
+      "title": "feat(consolidation): episodic summaries, KG entity and prune (T4.2)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/158",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T4.2 / SPEC 187",
+      "head": "feat/187-t4.2-consolidation",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T5.1 tool song song",
+      "note": "Migration 6 episodic_summaries/embedding_cache; run.completed -> summary+KG; dedup; prune 6h."
     }
   ]
 };

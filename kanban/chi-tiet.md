@@ -22,7 +22,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`28`)
+## 5. ✅ Done (`29`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -67,6 +67,8 @@
   - Cap check+reservation trước provider; release khi fail; pricing micros; event API.
 - **[#157](https://github.com/admatrixorg/goso/pull/157)** feat(eventbus): workers, retry, dedup and drain (T4.1) (SPEC T4.1 / SPEC 187, `feat/187-t4.1-event-bus`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T4.2 consolidation
   - 2 worker, queue 1000, retry 3, dedup 5m, drain; run events.
+- **[#158](https://github.com/admatrixorg/goso/pull/158)** feat(consolidation): episodic summaries, KG entity and prune (T4.2) (SPEC T4.2 / SPEC 187, `feat/187-t4.2-consolidation`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T5.1 tool song song
+  - Migration 6 episodic_summaries/embedding_cache; run.completed -> summary+KG; dedup; prune 6h.
 
 ## Bảng kiểm tra nhanh
 
@@ -105,3 +107,4 @@
 | [#155](https://github.com/admatrixorg/goso/pull/155) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t3.2-usage-snapshots` |  | Gộp khi CI xanh; T3.3 cap/pricing |
 | [#156](https://github.com/admatrixorg/goso/pull/156) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t3.3-usage-caps` |  | Gộp khi CI xanh; T4.1 event bus |
 | [#157](https://github.com/admatrixorg/goso/pull/157) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t4.1-event-bus` |  | Gộp khi CI xanh; T4.2 consolidation |
+| [#158](https://github.com/admatrixorg/goso/pull/158) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t4.2-consolidation` |  | Gộp khi CI xanh; T5.1 tool song song |
