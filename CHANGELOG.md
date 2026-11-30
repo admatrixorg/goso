@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- Event bus: 2 workers, queue 1000, retry 3, 5-minute dedup, graceful drain; RunService publishes run.completed/failed/cancelled; `GET /api/eventbus`. T4.1 / SPEC 187.
 - Usage caps/pricing: pre-provider check+reservation against day/month token/cost policies, reservation release on failure, pricing-override cost estimate, real cap event API. T3.3 / SPEC 187.
 - Usage snapshots: migration 5 adds hourly/daily `usage_snapshots`; idempotent rollup job runs at startup and hourly; `GET /api/usage/snapshots`. T3.2 / SPEC 187.
 - Usage attribution: migration 4 adds `usage_events.session_id`; RunService writes per-LLM-span and per-tool usage events with tenant/run/session/model/channel and a UTC `bucket_hour`; `ListUsageEventsByRun` queries one run. T3.1 / SPEC 187.

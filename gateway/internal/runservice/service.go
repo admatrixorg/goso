@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/mqglobal/goso/gateway/internal/agent"
 	"github.com/mqglobal/goso/gateway/internal/billing"
+	"github.com/mqglobal/goso/gateway/internal/eventbus"
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/pipeline"
 	"github.com/mqglobal/goso/gateway/internal/scheduler"
@@ -52,6 +54,7 @@ type Service struct {
 	Store     store.StoreIface
 	Runtime   *agent.Runtime
 	Scheduler *scheduler.Scheduler
+	Events    *eventbus.Bus
 }
 
 // New returns a service for one gateway process.
@@ -99,6 +102,14 @@ func (s *Service) Execute(ctx context.Context, req RunRequest) (*RunResult, erro
 func (s *Service) WithScheduler(sc *scheduler.Scheduler) *Service {
 	if s != nil {
 		s.Scheduler = sc
+	}
+	return s
+}
+
+// WithEvents publishes run lifecycle events on b.
+func (s *Service) WithEvents(b *eventbus.Bus) *Service {
+	if s != nil {
+		s.Events = b
 	}
 	return s
 }
@@ -193,6 +204,7 @@ func (s *Service) execute(ctx context.Context, runID string, req RunRequest) (*R
 				_ = rs.UpdateRun(record)
 			}
 			s.persistTelemetry(record, nil, started, time.Now(), errors.New(record.Error))
+			s.publishRun(record)
 			return &RunResult{RunID: runID}, errors.New(record.Error)
 		} else {
 			reservation = dec.ReservationID
@@ -226,6 +238,7 @@ func (s *Service) execute(ctx context.Context, runID string, req RunRequest) (*R
 	}
 	s.persistTelemetry(record, chat, started, finished, err)
 	s.recordUsage(record, chat, started, finished)
+	s.publishRun(record)
 	if caps != nil && reservation != "" {
 		actualTokens, actualCost := 0, int64(0)
 		if chat != nil {
@@ -237,6 +250,25 @@ func (s *Service) execute(ctx context.Context, runID string, req RunRequest) (*R
 		}
 	}
 	return &RunResult{RunID: runID, Chat: chat}, err
+}
+
+// publishRun puts the final run row on the bus. A closed/full bus must not
+// change the chat outcome, so failures are only logged.
+func (s *Service) publishRun(run store.Run) {
+	if s == nil || s.Events == nil {
+		return
+	}
+	topic := "run.failed"
+	switch run.Status {
+	case store.RunCompleted:
+		topic = "run.completed"
+	case store.RunCancelled:
+		topic = "run.cancelled"
+	}
+	payload, _ := json.Marshal(run)
+	if err := s.Events.Publish(context.Background(), eventbus.Event{Topic: topic, Payload: payload}); err != nil {
+		log.Printf("goso runservice: publish %s %s: %v", topic, run.ID, err)
+	}
 }
 
 func preview(s string) string {

@@ -266,6 +266,7 @@ func routerBase(opt Options) *http.ServeMux {
 	registerGoClawExtraDeps(opt)
 
 	registerSchedulerStats(mux)
+	registerEventBusStats(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		body := map[string]any{"ok": true, "version": version, "ws_up": WSMounted()}
 		if vault.QuotaStatus() == "quota_required" {

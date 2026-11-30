@@ -22,9 +22,10 @@
 | T3.1 | Done | PR #154; migration 4 session_id; usage theo LLM span/tool, query theo run |
 | T3.2 | Done | PR #155; migration 5 snapshots; rollup giờ/ngày idempotent, job nền, API |
 | T3.3 | Done | PR #156; cap check+reservation trước provider, release khi fail, pricing micros |
-| T4.1–T9.2 | Todo | Chờ triển khai theo graph |
+| T4.1 | Done | PR #157; bus 2 worker/queue 1000/retry 3/dedup 5m/drain, run events |
+| T4.2–T9.2 | Todo | Chờ triển khai theo graph |
 
-**Frontier hiện tại:** T4.1, T5.1, T8.1.
+**Frontier hiện tại:** T4.2, T5.1, T7.1, T8.1.
 
 ## 2. Đồ thị ticket
 
