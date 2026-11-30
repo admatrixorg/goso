@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -49,7 +50,18 @@ const (
 	zcrmWindow = 5 * time.Minute
 	// zcrmReplyPath is ZaloCRM's endpoint for an agent's answer.
 	zcrmReplyPath = "/api/internal/goclaw/reply"
-	zcrmMaxBody   = 1 << 20
+	// zcrmMediaPath serves the copy ZaloCRM archived in its own storage. It is
+	// the only way to get a customer's file: ZaloCRM deliberately does not
+	// hand out the expiring Zalo CDN link.
+	zcrmMediaPath = "/api/internal/goclaw/media"
+	// zcrmMediaRefPrefix marks an attachment whose bytes come from zcrmMediaPath
+	// rather than from a URL the message carried.
+	zcrmMediaRefPrefix = "zcrm-media:"
+	// zcrmSeenTTL is how long a customer message is remembered against a
+	// duplicate delivery. ZaloCRM retries a failed delivery (5 attempts), so the
+	// same messageId can arrive again with a fresh nonce and a fresh eventId.
+	zcrmSeenTTL = 24 * time.Hour
+	zcrmMaxBody = 1 << 20
 )
 
 // Settings keys of a bridged Zalo channel.
@@ -109,6 +121,9 @@ type ZCRMBridge struct {
 
 	mu     sync.Mutex
 	nonces map[string]time.Time
+	// seenMsgs remembers customer messages already answered, keyed by account
+	// and message id, so a retried delivery is not answered twice.
+	seenMsgs map[string]time.Time
 	// leases is the latest agent lease per channel and conversation.
 	leases map[string]int64
 }
@@ -165,6 +180,51 @@ func (b *ZCRMBridge) seen(nonce string, now time.Time) bool {
 	}
 	b.nonces[nonce] = now.Add(2 * zcrmWindow)
 	return false
+}
+
+// writeBridgeAccepted tells ZaloCRM the event was handled. duplicate marks a
+// retried delivery that was already answered: ZaloCRM only reads the status, so
+// either way the message is acknowledged and dropped from its queue.
+// seenMessage reports whether this customer message was already answered.
+// ZaloCRM's eventId carries a random suffix per attempt, so it cannot be the
+// dedupe key; accountId + messageId is stable across retries.
+func (b *ZCRMBridge) seenMessage(accountID, messageID string, now time.Time) bool {
+	accountID = strings.TrimSpace(accountID)
+	messageID = strings.TrimSpace(messageID)
+	if accountID == "" || messageID == "" {
+		return false
+	}
+	key := accountID + "\x00" + messageID
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.seenMsgs == nil {
+		b.seenMsgs = map[string]time.Time{}
+	}
+	// Prune in batches, not on every call: a busy bridge sees thousands of
+	// messages a day and a full scan per message would cost more than the
+	// duplicate check saves.
+	if len(b.seenMsgs) > 4096 {
+		for k, exp := range b.seenMsgs {
+			if now.After(exp) {
+				delete(b.seenMsgs, k)
+			}
+		}
+	}
+	if _, ok := b.seenMsgs[key]; ok {
+		return true
+	}
+	b.seenMsgs[key] = now.Add(zcrmSeenTTL)
+	return false
+}
+
+func writeBridgeAccepted(w http.ResponseWriter, duplicate bool) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	if duplicate {
+		_, _ = w.Write([]byte(`{"ok":true,"duplicate":true}`))
+		return
+	}
+	_, _ = w.Write([]byte(`{"ok":true}`))
 }
 
 func writeBridgeErr(w http.ResponseWriter, code int, msg string) {
@@ -228,6 +288,13 @@ func (b *ZCRMBridge) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeBridgeErr(w, http.StatusServiceUnavailable, "channel disabled")
 		return
 	}
+	// This bridge answers one Zalo Personal account. ZaloCRM bridges other
+	// channels too (its SPEC 031), each with its own account id; an event for
+	// another channel is acknowledged here and left to the channel that owns it.
+	if ch := strings.ToLower(strings.TrimSpace(ev.Data.Channel)); ch != "" && ch != "zalo" {
+		writeOK(w)
+		return
+	}
 	if ev.Event != "" && ev.Event != "message.received" {
 		writeOK(w)
 		return
@@ -245,15 +312,21 @@ func (b *ZCRMBridge) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeBridgeErr(w, http.StatusServiceUnavailable, "no agent bound to "+owner.cfg.Name)
 		return
 	}
+	// A retried delivery must not make the agent answer twice. ZaloCRM's eventId
+	// carries a random suffix per attempt, so the check keys on the customer
+	// message. It runs after every refusal above, so a refused event (503 for a
+	// disabled channel or a missing agent) can still be retried by ZaloCRM.
+	if b.seenMessage(accountID, ev.Data.MessageID, now) {
+		writeBridgeAccepted(w, true)
+		return
+	}
 	run := b.run
 	if run == nil {
 		run = func(f func()) { go f() }
 	}
 	ch := *owner
 	run(func() { b.answer(ch, agent, ev) })
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	_, _ = w.Write([]byte(`{"ok":true}`))
+	writeBridgeAccepted(w, false)
 }
 
 // agentFor is the agent that answers: the one ZaloCRM names, when it is in
@@ -377,15 +450,84 @@ func bridgeAttachments(ev ZCRMEvent) []Attachment {
 	if kind == MediaSticker {
 		return []Attachment{{Kind: MediaSticker, Note: "[sticker]"}}
 	}
-	f, ok := bridgeMedia(ev.Data.Content)
-	if !ok || f.url == "" {
+	f, _ := bridgeMedia(ev.Data.Content)
+	// ZaloCRM keeps the durable copy of every customer file and serves it by
+	// message id. The link inside the content is a transport detail that may
+	// expire, so the archived copy is asked for first.
+	if id := strings.TrimSpace(ev.Data.MessageID); id != "" {
+		return []Attachment{{Kind: kind, Name: f.name, Size: f.size, Ref: zcrmMediaRefPrefix + id}}
+	}
+	if f.url == "" {
 		return nil
 	}
 	return []Attachment{{Kind: kind, Name: f.name, Size: f.size, Ref: f.url}}
 }
 
-func (b *ZCRMBridge) fetchMedia(ctx context.Context, a Attachment, limit int64) ([]byte, error) {
-	return fetchURL(ctx, b.HTTPClient, a.Ref, limit, "", "")
+// mediaFetcher reads one attachment. An archived reference goes through
+// ZaloCRM's signed media endpoint; a message that only carried a link falls back
+// to that link, and so does a delivery whose archive is not ready yet.
+func (b *ZCRMBridge) mediaFetcher(c bridgeChannel, ev ZCRMEvent) MediaFetcher {
+	return func(ctx context.Context, a Attachment, limit int64) ([]byte, error) {
+		if id, ok := strings.CutPrefix(a.Ref, zcrmMediaRefPrefix); ok {
+			if data, err := b.fetchArchivedMedia(ctx, c, ev.Data.ConversationID, id, limit); err == nil {
+				return data, nil
+			}
+		}
+		f, ok := bridgeMedia(ev.Data.Content)
+		if !ok || f.url == "" {
+			return nil, errMediaNoRef
+		}
+		return fetchURL(ctx, b.HTTPClient, f.url, limit, "", "")
+	}
+}
+
+// fetchArchivedMedia asks ZaloCRM for the copy of a customer's file it archived.
+// The customer's Zalo CDN link expires, and ZaloCRM refuses to proxy an
+// arbitrary URL, so this endpoint is the only durable source.
+func (b *ZCRMBridge) fetchArchivedMedia(ctx context.Context, c bridgeChannel, conv, messageID string, limit int64) ([]byte, error) {
+	base := strings.TrimRight(strings.TrimSpace(c.cfg.Settings[SettingCRMBaseURL]), "/")
+	conv, messageID = strings.TrimSpace(conv), strings.TrimSpace(messageID)
+	if base == "" || conv == "" || messageID == "" {
+		return nil, errMediaNoRef
+	}
+	body, err := json.Marshal(map[string]any{"conversationId": conv, "messageId": messageID})
+	if err != nil {
+		return nil, errMediaNoRef
+	}
+	client := b.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: MediaDownloadTimeout}
+	}
+	ts := strconv.FormatInt(b.clock().UnixMilli(), 10)
+	nonce := randomNonce()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+zcrmMediaPath, bytes.NewReader(body))
+	if err != nil {
+		return nil, errMediaNoRef
+	}
+	req.Header.Set("Content-Type", zcrmContentType)
+	req.Header.Set(zcrmVersionHeader, strconv.Itoa(zcrmVersion))
+	req.Header.Set(zcrmTimestampHeader, ts)
+	req.Header.Set(zcrmNonceHeader, nonce)
+	req.Header.Set(zcrmSignatureHeader, ZCRMSign(c.secret, ts, nonce, body))
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, errMediaFetch
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("archived media: http %d", resp.StatusCode)
+	}
+	if resp.ContentLength > limit {
+		return nil, errMediaTooLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, errMediaFetch
+	}
+	if int64(len(data)) > limit {
+		return nil, errMediaTooLarge
+	}
+	return data, nil
 }
 
 func (b *ZCRMBridge) answer(c bridgeChannel, agent *store.Agent, ev ZCRMEvent) {
@@ -403,7 +545,7 @@ func (b *ZCRMBridge) answer(c bridgeChannel, agent *store.Agent, ev ZCRMEvent) {
 		return
 	}
 	turnCtx := withContextUser(ctx, id)
-	turnCtx, text := withInboundMedia(turnCtx, agent, c.cfg.Name, bridgeText(ev), bridgeAttachments(ev), b.fetchMedia)
+	turnCtx, text := withInboundMedia(turnCtx, agent, c.cfg.Name, bridgeText(ev), bridgeAttachments(ev), b.mediaFetcher(c, ev))
 	reply, err := answerTurnErr(turnCtx, b.Store, agent, sess, b.LLM, b.Meter, text)
 	if err != nil || strings.TrimSpace(reply) == "" {
 		return
@@ -453,6 +595,12 @@ func (b *ZCRMBridge) sendReply(ctx context.Context, c bridgeChannel, ev ZCRMEven
 			return nil
 		}
 		if err == nil && status < 500 {
+			// 409 means ZaloCRM deliberately dropped the answer (a person took
+			// over). Any other 4xx is a contract problem: the answer is lost, so
+			// it must be visible, not swallowed like a normal refusal.
+			if status != http.StatusConflict {
+				log.Printf("goso channel %s: zcrm reply refused (%d) for conversation %s", c.cfg.Name, status, ev.Data.ConversationID)
+			}
 			return fmt.Errorf("zcrm reply %d", status)
 		}
 		last = err
