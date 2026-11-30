@@ -599,7 +599,7 @@ func (s *SQLiteStore) migrate() error {
 	if err := s.migrateVaultAccess(); err != nil {
 		return err
 	}
-	if err := schemamigrate.Ensure(context.Background(), s.db.db, "sqlite", schemamigrate.Baseline); err != nil {
+	if err := schemamigrate.Ensure(context.Background(), s.db.db, "sqlite", storeMigrations()); err != nil {
 		return err
 	}
 	return nil

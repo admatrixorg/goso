@@ -20,9 +20,10 @@ import (
 // Migration is one forward-only schema change. Version must be unique and
 // greater than the baseline. SQL may be empty for the baseline row.
 type Migration struct {
-	Version int
-	Name    string
-	SQL     string
+	Version    int
+	Name       string
+	SQL        string
+	Statements []string
 }
 
 // Baseline is the initial ledger row. The current inline DDL already created
@@ -92,8 +93,15 @@ func apply(ctx context.Context, db *sql.DB, dialect string, m Migration) error {
 		return fmt.Errorf("migrate %d %s: begin: %w", m.Version, m.Name, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	statements := m.Statements
 	if m.SQL != "" {
-		if _, err := tx.ExecContext(ctx, bind(m.SQL, dialect)); err != nil {
+		statements = append([]string{m.SQL}, statements...)
+	}
+	for _, stmt := range statements {
+		if strings.TrimSpace(stmt) == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, bind(stmt, dialect)); err != nil {
 			return fmt.Errorf("migrate %d %s: %w", m.Version, m.Name, err)
 		}
 	}
