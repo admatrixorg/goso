@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/mqglobal/goso/gateway/internal/channel"
 	"github.com/mqglobal/goso/gateway/internal/cron"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
@@ -314,6 +315,21 @@ func wsChannelsStatus(conn *websocket.Conn, st store.StoreIface, req goclawReq) 
 				"state":   state,
 				"summary": cfg.Name,
 			}
+		}
+	}
+	for name, st := range channel.CurrentStatus() {
+		row, _ := out[name].(map[string]any)
+		if row == nil {
+			row = map[string]any{"enabled": true, "summary": name}
+			out[name] = row
+		}
+		row["running"] = st.Running
+		row["state"] = st.State
+		if st.LastError != "" {
+			row["error"] = st.LastError
+		}
+		if st.Transport != "" {
+			row["transport"] = st.Transport
 		}
 	}
 	return writeGoClaw(conn, req.ID, map[string]any{"channels": out})

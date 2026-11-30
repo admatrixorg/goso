@@ -25,7 +25,7 @@ flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
   DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n32 thẻ"]
+  REVIEW --> DONE["Done\n33 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -43,7 +43,7 @@ flowchart LR
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>32</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>33</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -97,6 +97,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/159">#159</a></strong> · SPEC T5.1 / SPEC 187<br>feat(tools): parallel read-only calls + MCP tool-list cache (T5.1)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t5.1-parallel-tools</code></sub><br><sub>➡️ Gộp khi CI xanh; T5.2 exec/browser/sandbox</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/160">#160</a></strong> · SPEC T5.2 / SPEC 187<br>feat(tools): create_pptx + wait, sandbox/browser/media gap (T5.2)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t5.2-exec-media</code></sub><br><sub>➡️ Gộp khi CI xanh; T7.1 channel queue</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/161">#161</a></strong> · SPEC T7.1 / SPEC 187<br>feat(channel): durable inbound/outbound queue with retry/DLQ (T7.1)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t7.1-channel-queue</code></sub><br><sub>➡️ Gộp khi CI xanh; T7.2 nối adapter ingress + soak</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/162">#162</a></strong> · SPEC T7.2 / SPEC 187<br>feat(channel): rate limiter, live status and 12-config soak (T7.2)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t7.2-channel-soak</code></sub><br><sub>➡️ Gộp khi CI xanh; T8.1 bảng vận hành</sub></p>
 </td>
 </tr>
 </tbody>
