@@ -301,6 +301,10 @@ func runGateway(args []string) {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 	convertStop()
+	// Flip /readyz before closing the listener so a load balancer can stop
+	// sending new requests during a rolling deploy.
+	serve.BeginDrain()
+	time.Sleep(1500 * time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	_ = srv.Shutdown(ctx)
 	cancel()

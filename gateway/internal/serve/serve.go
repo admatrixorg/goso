@@ -56,7 +56,7 @@ var eventBusRef atomic.Pointer[eventbus.Bus]
 // Drain stops new scheduled work and waits for in-flight runs. The gateway
 // calls it after the HTTP server has stopped accepting requests.
 func Drain(ctx context.Context) error {
-	draining.Store(true)
+	BeginDrain()
 	if sc := schedulerRef.Load(); sc != nil {
 		sc.Close()
 		if err := sc.Drain(ctx); err != nil {
