@@ -553,6 +553,24 @@
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T2.2 thêm queue/session",
       "note": "4 lane 30/50/100/30; RunService đi qua lane; GET /api/scheduler."
+    },
+    {
+      "id": "#152",
+      "title": "feat(runhub): session queue modes, debounce, abort, stop-all (T2.2)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/152",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T2.2 / SPEC 187",
+      "head": "feat/187-t2.2-session-queue",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T2.3 load gate",
+      "note": "Cap 10; queue/followup/interrupt; debounce; stopall; abort->next."
     }
   ]
 }
