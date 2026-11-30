@@ -590,6 +590,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; GoClaw side-by-side ở T9.2",
       "note": "50/100 run 0 lỗi; p95 124.7/734.5ms; heap 2.2MB."
+    },
+    {
+      "id": "#154",
+      "title": "feat(usage): attribute every run to session/model/channel (T3.1)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/154",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T3.1 / SPEC 187",
+      "head": "feat/187-t3.1-usage-attribution",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T3.2 snapshot/rollup",
+      "note": "Migration 4 session_id; usage per LLM span/tool; query theo run."
     }
   ]
 };

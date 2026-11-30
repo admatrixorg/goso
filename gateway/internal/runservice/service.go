@@ -198,6 +198,7 @@ func (s *Service) execute(ctx context.Context, runID string, req RunRequest) (*R
 		}
 	}
 	s.persistTelemetry(record, chat, started, finished, err)
+	s.recordUsage(record, chat, started, finished)
 	return &RunResult{RunID: runID, Chat: chat}, err
 }
 

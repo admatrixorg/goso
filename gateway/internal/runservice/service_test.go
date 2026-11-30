@@ -117,6 +117,39 @@ func TestExecuteWithIDKeepsRunID(t *testing.T) {
 	}
 }
 
+func TestExecuteWritesUsageAttribution(t *testing.T) {
+	st, a, sess := testStore(t)
+	rt := agent.New(st, nil, nil, nil, llm.Echo{})
+	svc := New(st, rt)
+	res, err := svc.Execute(context.Background(), RunRequest{
+		TenantID: "default", AgentID: a.ID, SessionID: sess.ID, Channel: "http", Message: "tính usage",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	us := store.Usage(st)
+	if us == nil {
+		t.Fatal("usage store missing")
+	}
+	events, err := us.ListUsageEventsByRun("default", res.RunID)
+	if err != nil || len(events) == 0 {
+		t.Fatalf("run events = %d, %v", len(events), err)
+	}
+	found := events[0]
+	for _, e := range events {
+		if e.EventType == "llm.call" {
+			found = e
+			break
+		}
+	}
+	if found.SessionID != sess.ID || found.Channel != "http" || found.Model == "" || found.BucketHour == "" {
+		t.Fatalf("attribution = %+v", found)
+	}
+	if !strings.HasSuffix(found.BucketHour, ":00:00Z") {
+		t.Fatalf("bucket_hour = %q", found.BucketHour)
+	}
+}
+
 func TestExecuteRecordsFailure(t *testing.T) {
 	st, a, sess := testStore(t)
 	rt := agent.New(st, nil, nil, nil, failProvider{err: errors.New("upstream down")})
