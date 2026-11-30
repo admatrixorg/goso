@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- Tool runtime gaps: `create_pptx` (OOXML slides inside the workspace jail, approval-gated) and `wait` (capped/cancellable); existing sandbox/browser/media surfaces unchanged. T5.2 / SPEC 187.
 - Parallel read-only tool batches (max 8) with sequential state/hooks/order; per-agent tool-list cache for 5 minutes; iteration cap 30. T5.1 / SPEC 187.
 - Consolidation worker: migration 6 adds `episodic_summaries` and `embedding_cache`; run.completed creates one episodic summary + KG entity, dedups by run, prunes the vector cache after 6h. T4.2 / SPEC 187.
 - Event bus: 2 workers, queue 1000, retry 3, 5-minute dedup, graceful drain; RunService publishes run.completed/failed/cancelled; `GET /api/eventbus`. T4.1 / SPEC 187.

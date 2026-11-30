@@ -25,9 +25,10 @@
 | T4.1 | Done | PR #157; bus 2 worker/queue 1000/retry 3/dedup 5m/drain, run events |
 | T4.2 | Done | PR #158; migration 6 episodic/embedding cache, worker dedup + prune 6h |
 | T5.1 | Done | PR #159; 8 tool song song cho read-only, state tuần tự, cache tools/list 5m, iter 30 |
-| T5.2–T9.2 | Todo | Chờ triển khai theo graph |
+| T5.2 | Done | PR #160; create_pptx + wait, sandbox/browser/media giữ approval + jail |
+| T7.1–T9.2 | Todo | Chờ triển khai theo graph |
 
-**Frontier hiện tại:** T5.2, T7.1, T8.1.
+**Frontier hiện tại:** T7.1, T8.1, T9.1.
 
 ## 2. Đồ thị ticket
 
