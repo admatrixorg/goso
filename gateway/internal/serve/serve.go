@@ -32,6 +32,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/pkgmgr"
 	"github.com/mqglobal/goso/gateway/internal/ratelimit"
 	"github.com/mqglobal/goso/gateway/internal/runhub"
+	"github.com/mqglobal/goso/gateway/internal/runservice"
 	"github.com/mqglobal/goso/gateway/internal/secrets"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/store"
@@ -164,6 +165,7 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 	obs.SetLogs(logs)
 	rt := agent.New(st, connReg, gate, ev, provider)
 	rt.Observer = obs
+	runservice.SetDefault(runservice.New(st, rt))
 	channel.SetTurnRunner(ChannelTurnRunner(rt))
 	mux := httpapi.NewRouter(httpapi.Options{
 		Store: st, Version: version, Provider: provider,
@@ -354,7 +356,20 @@ func envTruthy(v string) bool {
 // and approvals as in the web chat.
 func ChannelTurnRunner(rt *agent.Runtime) channel.TurnRunner {
 	return func(ctx context.Context, sessionID, text string) (channel.TurnResult, error) {
-		out, err := rt.ChatWithTurn(ctx, sessionID, text, "", false, agent.ChatTurn{Channel: true}, nil)
+		var out *agent.ChatResult
+		var err error
+		if svc := runservice.Default(); svc != nil {
+			var res *runservice.RunResult
+			res, err = svc.Execute(ctx, runservice.RunRequest{
+				SessionID: sessionID, Channel: "channel", Message: text,
+				Turn: agent.ChatTurn{Channel: true},
+			})
+			if res != nil {
+				out = res.Chat
+			}
+		} else {
+			out, err = rt.ChatWithTurn(ctx, sessionID, text, "", false, agent.ChatTurn{Channel: true}, nil)
+		}
 		if err != nil {
 			return channel.TurnResult{}, err
 		}

@@ -19,6 +19,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/connector"
 	"github.com/mqglobal/goso/gateway/internal/contextfile"
 	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/runservice"
 	"github.com/mqglobal/goso/gateway/internal/secrets"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
@@ -522,7 +523,7 @@ func handleChatRuntime(rt *agent.Runtime, st store.StoreIface, meter *billing.St
 		turn := agent.ChatTurn{MentionAgentID: mention}
 		if chatWantsStream(r, body) {
 			sw := newSSEWriter(w)
-			out, err := rt.ChatWithTurn(ctx, body.SessionID, body.Message, body.PromptMode, bool(body.Summarize), turn, sw.delta)
+			out, err := executeChat(ctx, requestTenant(r), rt, body.SessionID, body.Message, body.PromptMode, bool(body.Summarize), turn, sw.delta)
 			if err != nil {
 				if errors.Is(err, llm.ErrProviderNotFound) {
 					writeErr(w, http.StatusBadRequest, "provider not found")
@@ -559,7 +560,7 @@ func handleChatRuntime(rt *agent.Runtime, st store.StoreIface, meter *billing.St
 			sw.data("[DONE]")
 			return
 		}
-		out, err := rt.ChatWithTurn(ctx, body.SessionID, body.Message, body.PromptMode, bool(body.Summarize), turn, nil)
+		out, err := executeChat(ctx, requestTenant(r), rt, body.SessionID, body.Message, body.PromptMode, bool(body.Summarize), turn, nil)
 		if err != nil {
 			if errors.Is(err, llm.ErrProviderNotFound) {
 				writeErr(w, http.StatusBadRequest, "provider not found")
@@ -595,6 +596,23 @@ func handleChatRuntime(rt *agent.Runtime, st store.StoreIface, meter *billing.St
 		recordUsage(meter, billAgent(sess.AgentID, out), billProvider(name, out), llm.EstimateUsage([]llm.Message{{Role: "user", Content: body.Message}}, reply))
 		respondChat(w, r, body, reply, out, nil, 0)
 	}
+}
+
+// executeChat is the one HTTP-side call into the run service. Without a
+// configured service it keeps the old direct-runtime behaviour for tests and
+// embedders that never wire the registry.
+func executeChat(ctx context.Context, tenantID string, rt *agent.Runtime, sessionID, message, promptMode string, summarize bool, turn agent.ChatTurn, onDelta llm.StreamHandler) (*agent.ChatResult, error) {
+	if svc := runservice.Default(); svc != nil {
+		res, err := svc.Execute(ctx, runservice.RunRequest{
+			TenantID: tenantID, SessionID: sessionID, Channel: "http",
+			Message: message, PromptMode: promptMode, Summarize: summarize, Turn: turn, OnDelta: onDelta,
+		})
+		if res != nil {
+			return res.Chat, err
+		}
+		return nil, err
+	}
+	return rt.ChatWithTurn(ctx, sessionID, message, promptMode, summarize, turn, onDelta)
 }
 
 func billAgent(sessionAgent string, out *agent.ChatResult) string {

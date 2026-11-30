@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- One execution seam: `runservice.Execute` creates a `runs` row and calls the agent runtime for WS, HTTP chat, OpenAI facade, channel, cron and heartbeat; entrypoints without a configured service keep the old path. T1.2 / SPEC 187.
 - Durable cron/heartbeat execution: atomic DB claims, `cron_run_logs` / `heartbeat_run_logs`, and `cron.runs` / `heartbeat.logs` read from the logs. T4.3 / SPEC 187.
 - Run registry: migration 2 adds a `runs` table (tenant, agent, session, channel, status, timings, tokens, cost, parent run) with tenant-scoped insert/update/get/list; T1.1 / SPEC 187.
 - Versioned schema ledger: `schema_migrations` records a baseline for the existing inline DDL and applies future migrations in a transaction on SQLite and Postgres. `gateway/cmd/goso-parity` prints the same 24h/7d work KPIs for GOSO and GoClaw. T0.2 / SPEC 187.

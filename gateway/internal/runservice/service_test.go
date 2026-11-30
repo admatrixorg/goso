@@ -1,0 +1,105 @@
+// Copyright (c) 2026 MQ Global — GOSO Gateway. Clean-room implementation.
+
+package runservice
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/mqglobal/goso/gateway/internal/agent"
+	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/store"
+)
+
+type failProvider struct{ err error }
+
+func (p failProvider) Name() string { return "fail" }
+func (p failProvider) Chat(context.Context, []llm.Message) (string, error) {
+	return "", p.err
+}
+
+func testStore(t *testing.T) (*store.SQLiteStore, *store.Agent, *store.Session) {
+	t.Helper()
+	st, err := store.OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	a, err := st.CreateAgent(store.Agent{TenantID: "default", AgentKey: "desk", DisplayName: "Desk"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := st.CreateSession(store.Session{TenantID: "default", AgentID: a.ID, Label: "runservice-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st, a, sess
+}
+
+func TestExecuteWritesCompletedRun(t *testing.T) {
+	st, a, sess := testStore(t)
+	rt := agent.New(st, nil, nil, nil, llm.Echo{})
+	svc := New(st, rt)
+
+	res, err := svc.Execute(context.Background(), RunRequest{
+		TenantID: "default", AgentID: a.ID, SessionID: sess.ID, Channel: "http", Message: "hello",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res == nil || res.RunID == "" || res.Chat == nil {
+		t.Fatalf("result = %+v", res)
+	}
+	if !strings.Contains(res.Chat.Reply, "hello") {
+		t.Fatalf("reply = %q", res.Chat.Reply)
+	}
+	got, err := store.Runs(st).GetRun("default", res.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != store.RunCompleted || got.Channel != "http" || got.OutputPreview == "" {
+		t.Fatalf("run = %+v", got)
+	}
+}
+
+func TestExecuteWithIDKeepsRunID(t *testing.T) {
+	st, a, sess := testStore(t)
+	rt := agent.New(st, nil, nil, nil, llm.Echo{})
+	svc := New(st, rt)
+	res, err := svc.ExecuteWithID(context.Background(), "run-fixed", RunRequest{
+		TenantID: "default", AgentID: a.ID, SessionID: sess.ID, Message: "hi",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.RunID != "run-fixed" {
+		t.Fatalf("run id = %q", res.RunID)
+	}
+	if _, err := store.Runs(st).GetRun("default", "run-fixed"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExecuteRecordsFailure(t *testing.T) {
+	st, a, sess := testStore(t)
+	rt := agent.New(st, nil, nil, nil, failProvider{err: errors.New("upstream down")})
+	svc := New(st, rt)
+	res, err := svc.Execute(context.Background(), RunRequest{
+		TenantID: "default", AgentID: a.ID, SessionID: sess.ID, Message: "hi",
+	})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if res == nil || res.RunID == "" {
+		t.Fatalf("result = %+v", res)
+	}
+	got, gerr := store.Runs(st).GetRun("default", res.RunID)
+	if gerr != nil {
+		t.Fatal(gerr)
+	}
+	if got.Status != store.RunFailed || got.Error == "" {
+		t.Fatalf("run = %+v", got)
+	}
+}
