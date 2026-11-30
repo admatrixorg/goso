@@ -25,7 +25,7 @@ flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
   DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n17 thẻ"]
+  REVIEW --> DONE["Done\n21 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -43,7 +43,7 @@ flowchart LR
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>17</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>21</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -82,6 +82,10 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/142">#142</a></strong> · SPEC SPEC 185<br>feat(gateway): run Control Plane chat on the agent runtime (SPEC 185)<br><sub>admatrixmdp · merged 30/11 bằng admin (9d54e58) · MERGED · <code>feat/187-p0-work-engine</code></sub><br><sub>➡️ Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/144">#144</a></strong> · SPEC T6.1 / SPEC 187<br>feat(llm): two-tier provider failover with cooldown (T6.1)<br><sub>admatrixmdp · merged 30/11 (8b31f20) · MERGED · <code>feat/187-t6.1-provider-failover</code></sub><br><sub>➡️ Đã có trong image 11e8b56; bật fallback model khác khi có nhu cầu</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/145">#145</a></strong> · SPEC T0.2 / SPEC 187<br>feat(store): versioned schema ledger + GOSO/GoClaw parity harness (T0.2)<br><sub>admatrixmdp · merged 30/11 (11e8b56) · MERGED · <code>feat/187-t0.2-migrations-parity</code></sub><br><sub>➡️ Dùng goso-parity làm cổng đo cho T1.3/T9.2</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/147">#147</a></strong> · SPEC T1.1 / SPEC 187<br>feat(store): add run registry table and store (T1.1)<br><sub>admatrixmdp · merged 30/11 (267c339) · MERGED · <code>feat/187-t1.1-run-registry</code></sub><br><sub>➡️ Dùng RunStore cho RunService/T1.3</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/148">#148</a></strong> · SPEC T4.3 / SPEC 187<br>feat(runtime): durable cron/heartbeat claims and run logs (T4.3)<br><sub>admatrixmdp · merged 30/11 (0c5b6f1) · MERGED · <code>feat/187-t4.3-durable-runtime-claims</code></sub><br><sub>➡️ Theo dõi lease/log trên prod</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/149">#149</a></strong> · SPEC T1.2 / SPEC 187<br>feat(runtime): one RunService seam for every entrypoint (T1.2)<br><sub>admatrixmdp · merged 30/11 (497ce1f) · MERGED · <code>feat/187-t1.2-run-service</code></sub><br><sub>➡️ T1.3 ghi telemetry từ seam này</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/150">#150</a></strong> · SPEC T1.3 / SPEC 187<br>feat(telemetry): persist trace/span/timeline for every run (T1.3)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t1.3-live-telemetry</code></sub><br><sub>➡️ Gộp khi CI xanh; deploy cùng main</sub></p>
 </td>
 </tr>
 </tbody>

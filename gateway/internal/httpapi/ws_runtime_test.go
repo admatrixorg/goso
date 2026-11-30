@@ -315,6 +315,9 @@ func TestWSChatWritesRunRegistry(t *testing.T) {
 	if page[0].Status != store.RunCompleted || page[0].Channel != "ws" || page[0].SessionKey != sessionKey {
 		t.Fatalf("run = %+v", page[0])
 	}
+	if ts := store.Telemetry(st); ts == nil || len(ts.ListRunTimeline("default", page[0].ID, 10)) < 2 {
+		t.Fatalf("timeline missing for %s", page[0].ID)
+	}
 }
 
 func TestWSChatQueuesSecondTurn(t *testing.T) {

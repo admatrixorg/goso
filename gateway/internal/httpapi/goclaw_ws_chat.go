@@ -38,6 +38,16 @@ func handleGoClawChat(ctx context.Context, w *wsWriter, st store.StoreIface, pro
 		if hub != nil {
 			runID, ok = hub.Abort(key)
 		}
+		if !ok && st != nil && key != "" {
+			tenant := wsIdentityTenant(wsStateFromCtx(ctx))
+			if rs := store.Runs(st); rs != nil {
+				if page, _ := rs.ListRuns(store.RunQuery{TenantID: tenant, SessionKey: key, Status: store.RunRunning, Limit: 1}); len(page) > 0 {
+					if uerr := rs.UpdateRunStatus(tenant, page[0].ID, store.RunCancelled, "cancelled"); uerr == nil {
+						runID, ok = page[0].ID, true
+					}
+				}
+			}
+		}
 		return writeGoClaw(w, req.ID, map[string]any{"cancelled": ok, "aborted": ok, "runId": runID})
 	case "chat.session.status":
 		var p struct {
@@ -46,9 +56,18 @@ func handleGoClawChat(ctx context.Context, w *wsWriter, st store.StoreIface, pro
 		if len(req.Params) > 0 {
 			_ = json.Unmarshal(req.Params, &p)
 		}
+		key := strings.TrimSpace(p.SessionKey)
 		status := runhub.Status{}
 		if hub != nil {
-			status = hub.Status(strings.TrimSpace(p.SessionKey))
+			status = hub.Status(key)
+		}
+		if !status.Running && st != nil && key != "" {
+			tenant := wsIdentityTenant(wsStateFromCtx(ctx))
+			if rs := store.Runs(st); rs != nil {
+				if page, _ := rs.ListRuns(store.RunQuery{TenantID: tenant, SessionKey: key, Status: store.RunRunning, Limit: 1}); len(page) > 0 {
+					status = runhub.Status{Running: true, RunID: page[0].ID}
+				}
+			}
 		}
 		return writeGoClaw(w, req.ID, map[string]any{
 			"isRunning": status.Running, "runId": status.RunID, "queued": status.Queued,

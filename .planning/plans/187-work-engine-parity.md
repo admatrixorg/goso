@@ -12,9 +12,13 @@
 | T0.1 | Done | PR #142 squash `9d54e58`; deployed VPS 2 image `9d54e58`; WS status/abort smoke OK |
 | T0.2 | Done | PR #145 squash `11e8b56`; `schema_migrations` baseline live on VPS 2; parity 24h/7d captured in `docs/qa/187-t0.2-migrations-parity.md` |
 | T6.1 | Done | PR #144 squash `8b31f20`; image `11e8b56` contains `CooldownTracker`; failover/cooldown tests pass |
-| T1.1–T9.2 | Todo | Chờ triển khai theo graph |
+| T1.1 | Done | PR #147 squash `267c339`; migration 2 `runs` + CRUD, tests xanh |
+| T1.2 | Done | PR #149 squash `497ce1f`; 5 entrypoint ghi 1 run; heartbeat thật trên prod tạo `run-20261130T065757...` |
+| T1.3 | Done | PR #150; trace/span/timeline cho mỗi run; WS status/abort fallback registry |
+| T4.3 | Done | PR #148 squash `0c5b6f1`; claim DB nguyên tử + run logs, tests xanh |
+| T2.1–T9.2 | Todo | Chờ triển khai theo graph |
 
-**Frontier hiện tại:** T1.1, T4.3, T8.1.
+**Frontier hiện tại:** T2.1, T3.1, T4.1, T5.1, T8.1.
 
 ## 2. Đồ thị ticket
 

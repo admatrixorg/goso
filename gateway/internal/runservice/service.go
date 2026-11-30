@@ -156,6 +156,7 @@ func (s *Service) ExecuteWithID(ctx context.Context, runID string, req RunReques
 			log.Printf("goso runservice: update %s: %v", runID, uerr)
 		}
 	}
+	s.persistTelemetry(record, chat, started, finished, err)
 	return &RunResult{RunID: runID, Chat: chat}, err
 }
 

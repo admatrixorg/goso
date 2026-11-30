@@ -93,6 +93,7 @@ type TelemetryStore interface {
 	InsertTrace(TraceRow) error
 	ListTraces(tenant, agentID, status string, limit, offset int) ([]*TraceRow, int)
 	GetTrace(tenant, id string) (*TraceRow, error)
+	InsertSpan(SpanRow) error
 	ListSpans(tenant, traceID string) []*SpanRow
 	InsertRunTimeline(TimelineRow) error
 	ListRunTimeline(tenant, runID string, limit int) []*TimelineRow
