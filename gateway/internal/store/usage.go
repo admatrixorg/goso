@@ -3,6 +3,8 @@ package store
 import (
 	"strings"
 	"time"
+
+	schemamigrate "github.com/mqglobal/goso/gateway/internal/migrate"
 )
 
 // UsageEvent is one billable metering row.
@@ -21,6 +23,7 @@ type UsageEvent struct {
 	TraceID      string  `json:"trace_id,omitempty"`
 	SpanID       string  `json:"span_id,omitempty"`
 	RunID        string  `json:"run_id,omitempty"`
+	SessionID    string  `json:"session_id,omitempty"`
 	SessionKey   string  `json:"session_key,omitempty"`
 	Channel      string  `json:"channel,omitempty"`
 	Provider     string  `json:"provider,omitempty"`
@@ -63,10 +66,20 @@ type PricingCatalogEntry struct {
 	SyncedAt         string `json:"synced_at"`
 }
 
+var usageAttributionMigration = schemamigrate.Migration{
+	Version: 4,
+	Name:    "usage-session-attribution",
+	Statements: []string{
+		`ALTER TABLE usage_events ADD COLUMN session_id TEXT NOT NULL DEFAULT ''`,
+		`CREATE INDEX IF NOT EXISTS idx_usage_events_run ON usage_events(tenant_id, run_id)`,
+	},
+}
+
 // UsageStore is the metering, cap and pricing capability.
 type UsageStore interface {
 	InsertUsageEvent(UsageEvent) error
 	ListUsageEvents(tenant, agentID, provider, model, channel, from, to string, limit, offset int) ([]*UsageEvent, int)
+	ListUsageEventsByRun(tenant, runID string) ([]*UsageEvent, error)
 	UsageTotals(tenant, from, to string) map[string]float64
 	UsageBreakdown(tenant, groupBy, from, to string) []map[string]any
 	UsageSeries(tenant, groupBy, from, to string) []map[string]any
@@ -160,7 +173,7 @@ func (s *SQLiteStore) migrateUsage() error {
 	return nil
 }
 
-const usageEventColumns = `id, tenant_id, event_time, bucket_hour, event_type, resource_type, resource_name, resource_id, source, agent_id, team_id, trace_id, span_id, run_id, session_key, channel, provider, model, status, input_tokens, output_tokens, total_tokens, cost_usd, duration_ms, call_count, error_count, metadata, created_at`
+const usageEventColumns = `id, tenant_id, event_time, bucket_hour, event_type, resource_type, resource_name, resource_id, source, agent_id, team_id, trace_id, span_id, run_id, session_id, session_key, channel, provider, model, status, input_tokens, output_tokens, total_tokens, cost_usd, duration_ms, call_count, error_count, metadata, created_at`
 
 func (s *SQLiteStore) InsertUsageEvent(e UsageEvent) error {
 	e.TenantID = NormalizeTenant(e.TenantID)
@@ -179,19 +192,38 @@ func (s *SQLiteStore) InsertUsageEvent(e UsageEvent) error {
 	if e.CallCount == 0 {
 		e.CallCount = 1
 	}
-	_, err := s.db.Exec(`INSERT INTO usage_events(`+usageEventColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := s.db.Exec(`INSERT INTO usage_events(`+usageEventColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.ID, e.TenantID, e.EventTime, e.BucketHour, e.EventType, e.ResourceType, e.ResourceName,
-		e.ResourceID, e.Source, e.AgentID, e.TeamID, e.TraceID, e.SpanID, e.RunID, e.SessionKey,
+		e.ResourceID, e.Source, e.AgentID, e.TeamID, e.TraceID, e.SpanID, e.RunID, e.SessionID, e.SessionKey,
 		e.Channel, e.Provider, e.Model, e.Status, e.InputTokens, e.OutputTokens, e.TotalTokens,
 		e.CostUSD, e.DurationMS, e.CallCount, e.ErrorCount, e.Metadata, e.CreatedAt)
 	return err
+}
+
+// ListUsageEventsByRun returns every billed event for one run.
+func (s *SQLiteStore) ListUsageEventsByRun(tenant, runID string) ([]*UsageEvent, error) {
+	rows, err := s.db.Query(`SELECT `+usageEventColumns+` FROM usage_events WHERE tenant_id=? AND run_id=? ORDER BY event_time`,
+		NormalizeTenant(tenant), runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]*UsageEvent, 0)
+	for rows.Next() {
+		e, err := scanUsageEvent(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
 
 func scanUsageEvent(sc scanner) (*UsageEvent, error) {
 	var e UsageEvent
 	err := sc.Scan(&e.ID, &e.TenantID, &e.EventTime, &e.BucketHour, &e.EventType, &e.ResourceType,
 		&e.ResourceName, &e.ResourceID, &e.Source, &e.AgentID, &e.TeamID, &e.TraceID, &e.SpanID,
-		&e.RunID, &e.SessionKey, &e.Channel, &e.Provider, &e.Model, &e.Status, &e.InputTokens,
+		&e.RunID, &e.SessionID, &e.SessionKey, &e.Channel, &e.Provider, &e.Model, &e.Status, &e.InputTokens,
 		&e.OutputTokens, &e.TotalTokens, &e.CostUSD, &e.DurationMS, &e.CallCount, &e.ErrorCount,
 		&e.Metadata, &e.CreatedAt)
 	if err != nil {
