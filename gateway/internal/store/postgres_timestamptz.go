@@ -90,7 +90,7 @@ func (s *PostgresStore) OpsTimestampShadow() (int, int, error) {
 	for _, spec := range opsTimestampColumns {
 		total++
 		var n int
-		err := s.db.db.QueryRow(`SELECT count(*) FROM information_schema.columns
+		err := s.db.QueryRow(`SELECT count(*) FROM information_schema.columns
 			WHERE table_schema=current_schema() AND table_name=? AND column_name=?`,
 			spec.table, spec.col+`_ts`).Scan(&n)
 		if err == nil && n > 0 {
