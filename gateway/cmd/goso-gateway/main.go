@@ -295,8 +295,13 @@ func runGateway(args []string) {
 	<-quit
 	convertStop()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	_ = srv.Shutdown(ctx)
+	cancel()
+	drainCtx, drainCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer drainCancel()
+	if err := serve.Drain(drainCtx); err != nil {
+		log.Printf("scheduler drain: %v", err)
+	}
 }
 
 func runBridge(args []string) {

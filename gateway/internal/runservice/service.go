@@ -20,6 +20,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/agent"
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/pipeline"
+	"github.com/mqglobal/goso/gateway/internal/scheduler"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
@@ -47,8 +48,9 @@ type RunResult struct {
 // Service ties an agent runtime to the run registry. Store and Runtime are
 // required; a store without RunStore still executes, it just cannot persist.
 type Service struct {
-	Store   store.StoreIface
-	Runtime *agent.Runtime
+	Store     store.StoreIface
+	Runtime   *agent.Runtime
+	Scheduler *scheduler.Scheduler
 }
 
 // New returns a service for one gateway process.
@@ -91,12 +93,51 @@ func (s *Service) Execute(ctx context.Context, req RunRequest) (*RunResult, erro
 	return s.ExecuteWithID(ctx, NewID(), req)
 }
 
+// WithScheduler attaches a lane scheduler. Execution then waits for a lane
+// slot (or fails with ErrQueueFull) before touching the runtime.
+func (s *Service) WithScheduler(sc *scheduler.Scheduler) *Service {
+	if s != nil {
+		s.Scheduler = sc
+	}
+	return s
+}
+
+// LaneForChannel maps an entrypoint channel to a scheduler lane.
+func LaneForChannel(channel string) string {
+	switch strings.ToLower(strings.TrimSpace(channel)) {
+	case "cron", "heartbeat":
+		return scheduler.LaneCron
+	case "subagent":
+		return scheduler.LaneSubagent
+	case "team":
+		return scheduler.LaneTeam
+	default:
+		return scheduler.LaneMain
+	}
+}
+
 // ExecuteWithID executes a run with an id already reserved by a queue. The
 // caller must not reuse an id; the registry treats it as the identity.
 func (s *Service) ExecuteWithID(ctx context.Context, runID string, req RunRequest) (*RunResult, error) {
 	if s == nil || s.Runtime == nil {
 		return nil, errors.New("runservice: runtime is not configured")
 	}
+	if s.Scheduler != nil {
+		var res *RunResult
+		var runErr error
+		err := s.Scheduler.Do(ctx, LaneForChannel(req.Channel), runID, func(ctx context.Context) error {
+			res, runErr = s.execute(ctx, runID, req)
+			return runErr
+		})
+		if err != nil && res == nil {
+			return nil, err
+		}
+		return res, runErr
+	}
+	return s.execute(ctx, runID, req)
+}
+
+func (s *Service) execute(ctx context.Context, runID string, req RunRequest) (*RunResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}

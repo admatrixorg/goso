@@ -22,7 +22,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`21`)
+## 5. ✅ Done (`22`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -53,6 +53,8 @@
   - Heartbeat thật trên prod đã tạo run completed/channel cron.
 - **[#150](https://github.com/admatrixorg/goso/pull/150)** feat(telemetry): persist trace/span/timeline for every run (T1.3) (SPEC T1.3 / SPEC 187, `feat/187-t1.3-live-telemetry`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; deploy cùng main
   - Trace/span/timeline + WS status/abort fallback registry.
+- **[#151](https://github.com/admatrixorg/goso/pull/151)** feat(scheduler): four-lane admission with drain and metrics (T2.1) (SPEC T2.1 / SPEC 187, `feat/187-t2.1-scheduler`, `UNKNOWN`, CI đang chạy, chờ gộp) — *Owner: admatrixmdp* — ➡️ Gộp khi CI xanh; T2.2 thêm queue/session
+  - 4 lane 30/50/100/30; RunService đi qua lane; GET /api/scheduler.
 
 ## Bảng kiểm tra nhanh
 
@@ -84,3 +86,4 @@
 | [#148](https://github.com/admatrixorg/goso/pull/148) | Done | admatrixmdp | Vận hành / CI | merged 30/11 (0c5b6f1) | MERGED | `feat/187-t4.3-durable-runtime-claims` |  | Theo dõi lease/log trên prod |
 | [#149](https://github.com/admatrixorg/goso/pull/149) | Done | admatrixmdp | Tính năng | merged 30/11 (497ce1f) | MERGED | `feat/187-t1.2-run-service` |  | T1.3 ghi telemetry từ seam này |
 | [#150](https://github.com/admatrixorg/goso/pull/150) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t1.3-live-telemetry` |  | Gộp khi CI xanh; deploy cùng main |
+| [#151](https://github.com/admatrixorg/goso/pull/151) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t2.1-scheduler` |  | Gộp khi CI xanh; T2.2 thêm queue/session |

@@ -10,6 +10,7 @@ import (
 
 	"github.com/mqglobal/goso/gateway/internal/agent"
 	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/scheduler"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
@@ -71,6 +72,30 @@ func TestExecuteWritesCompletedRun(t *testing.T) {
 	}
 	if timeline := ts.ListRunTimeline("default", res.RunID, 10); len(timeline) < 2 {
 		t.Fatalf("timeline = %+v", timeline)
+	}
+}
+
+func TestExecuteUsesSchedulerLane(t *testing.T) {
+	st, a, sess := testStore(t)
+	rt := agent.New(st, nil, nil, nil, llm.Echo{})
+	sc := scheduler.New(scheduler.Config{Limits: map[string]int{scheduler.LaneMain: 2, scheduler.LaneCron: 1}, QueueCapacity: 10})
+	svc := New(st, rt).WithScheduler(sc)
+	if _, err := svc.Execute(context.Background(), RunRequest{
+		TenantID: "default", AgentID: a.ID, SessionID: sess.ID, Channel: "ws", Message: "hi",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Execute(context.Background(), RunRequest{
+		TenantID: "default", AgentID: a.ID, SessionID: sess.ID, Channel: "cron", Message: "tick",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snap := sc.Snapshot()
+	if snap.Lanes[scheduler.LaneMain].Completed != 1 || snap.Lanes[scheduler.LaneCron].Completed != 1 {
+		t.Fatalf("scheduler snapshot = %+v", snap)
+	}
+	if LaneForChannel("heartbeat") != scheduler.LaneCron || LaneForChannel("http") != scheduler.LaneMain {
+		t.Fatal("lane mapping wrong")
 	}
 }
 
