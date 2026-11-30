@@ -9,6 +9,10 @@ import (
 
 var draining atomic.Bool
 
+// BeginDrain flips readiness before the HTTP listener closes, giving a load
+// balancer a moment to stop routing new requests.
+func BeginDrain() { draining.Store(true) }
+
 // Ready reports whether this replica should receive new traffic. It flips
 // false at the start of Drain so a load balancer can stop routing before the
 // scheduler/bus finish their in-flight work.
