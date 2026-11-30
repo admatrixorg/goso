@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mqglobal/goso/gateway/internal/approval"
@@ -96,6 +97,17 @@ type Runtime struct {
 	// CronFire runs a cron job's message as a chat turn (the ticker's fire
 	// func). Nil leaves the cron tool's run action not_configured.
 	CronFire cron.FireFunc
+
+	// ToolCacheTTL caches ListTools per agent so a turn does not run
+	// MCP tools/list on every iteration. Zero disables the cache.
+	ToolCacheTTL time.Duration
+	toolCacheMu  sync.Mutex
+	toolCache    map[string]toolCacheEntry
+}
+
+type toolCacheEntry struct {
+	tools   []BoundTool
+	expires time.Time
 }
 
 // New constructs a Runtime. Missing deps are allocated empty.
@@ -112,7 +124,7 @@ func New(st store.StoreIface, reg *connector.Registry, gate *approval.Gate, ev *
 	if provider == nil {
 		provider = llm.Echo{}
 	}
-	rt := &Runtime{Store: st, Registry: reg, Gate: gate, Events: ev, LLM: provider, Hooks: pipeline.NewDispatcher()}
+	rt := &Runtime{Store: st, Registry: reg, Gate: gate, Events: ev, LLM: provider, Hooks: pipeline.NewDispatcher(), ToolCacheTTL: 5 * time.Minute, toolCache: map[string]toolCacheEntry{}}
 	if eng := hooks.NewEngine(st); eng != nil {
 		rt.Hooks.SetSource(eng)
 	}
@@ -190,6 +202,15 @@ func (rt *Runtime) attachExecutor() {
 
 // ListTools returns tools from connectors linked to the agent (or all if none linked).
 func (rt *Runtime) ListTools(ctx context.Context, agentID string) ([]BoundTool, error) {
+	if rt.ToolCacheTTL > 0 {
+		rt.toolCacheMu.Lock()
+		if e, ok := rt.toolCache[agentID]; ok && time.Now().Before(e.expires) {
+			out := append([]BoundTool(nil), e.tools...)
+			rt.toolCacheMu.Unlock()
+			return out, nil
+		}
+		rt.toolCacheMu.Unlock()
+	}
 	names := rt.connectorNames(agentID)
 	var out []BoundTool
 	for _, name := range names {
@@ -207,6 +228,14 @@ func (rt *Runtime) ListTools(ctx context.Context, agentID string) ([]BoundTool, 
 	}
 	for _, t := range builtin.Tools() {
 		out = append(out, BoundTool{Connector: builtin.ConnectorName, Tool: t})
+	}
+	if rt.ToolCacheTTL > 0 {
+		rt.toolCacheMu.Lock()
+		if rt.toolCache == nil {
+			rt.toolCache = map[string]toolCacheEntry{}
+		}
+		rt.toolCache[agentID] = toolCacheEntry{tools: append([]BoundTool(nil), out...), expires: time.Now().Add(rt.ToolCacheTTL)}
+		rt.toolCacheMu.Unlock()
 	}
 	return out, nil
 }

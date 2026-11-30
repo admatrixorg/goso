@@ -679,6 +679,24 @@
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T5.1 tool song song",
       "note": "Migration 6 episodic_summaries/embedding_cache; run.completed -> summary+KG; dedup; prune 6h."
+    },
+    {
+      "id": "#159",
+      "title": "feat(tools): parallel read-only calls + MCP tool-list cache (T5.1)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/159",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T5.1 / SPEC 187",
+      "head": "feat/187-t5.1-parallel-tools",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T5.2 exec/browser/sandbox",
+      "note": "8 tool song song read-only; state/hook tuần tự; cache tools/list 5m; iter 30."
     }
   ]
 }

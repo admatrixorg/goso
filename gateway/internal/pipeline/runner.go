@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	MaxIterations      = 20
+	MaxIterations      = 30
 	MaxIterationsReply = "max_iterations"
 )
 
@@ -400,6 +400,9 @@ func (r *Runner) thinkStream(ctx context.Context, st *State) (llm.Reply, error) 
 }
 
 func (r *Runner) actObserve(ctx context.Context, st *State, iter int, reply llm.Reply) (pending bool, err error) {
+	if allParallelSafe(reply.ToolCalls) {
+		return r.actObserveParallel(ctx, st, iter, reply)
+	}
 	for i := range reply.ToolCalls {
 		if reply.ToolCalls[i].ID == "" {
 			reply.ToolCalls[i].ID = fmt.Sprintf("call_%d_%d", iter, i)

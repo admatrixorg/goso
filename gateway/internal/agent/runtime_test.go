@@ -37,6 +37,33 @@ func crmTool(name string, approval bool) connector.Tool {
 	}
 }
 
+func TestRuntimeListToolsCache(t *testing.T) {
+	st := store.New()
+	a, _ := st.CreateAgent(store.Agent{AgentKey: "cache", DisplayName: "Cache"})
+	fake := connector.NewFake("mcp", []connector.Tool{crmTool("search", false)})
+	reg := connector.NewRegistry()
+	_ = reg.Register(fake)
+	_, _ = st.CreateConnector(store.ConnectorRecord{Name: "mcp", Transport: "http", Endpoint: "http://127.0.0.1:9", Enabled: true})
+	_ = st.LinkAgentConnector(a.ID, "mcp")
+	rt := New(st, reg, approval.New(0), eventstore.New(8), llm.Echo{})
+	if _, err := rt.ListTools(context.Background(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.ListTools(context.Background(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := fake.ListCalls(); got != 1 {
+		t.Fatalf("ListTools connector calls = %d, want 1 (cache)", got)
+	}
+	rt.ToolCacheTTL = 0
+	if _, err := rt.ListTools(context.Background(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := fake.ListCalls(); got != 2 {
+		t.Fatalf("uncached ListTools calls = %d, want 2", got)
+	}
+}
+
 func TestTools_ListFromAgentConnectors(t *testing.T) {
 	st := store.New()
 	a, _ := st.CreateAgent(store.Agent{AgentKey: "k1", DisplayName: "A"})
@@ -624,8 +651,8 @@ func TestChat_MaxIterations(t *testing.T) {
 	if out.Reply != "max_iterations" {
 		t.Fatalf("reply %q", out.Reply)
 	}
-	if n := len(scripted.Recorded); n != 20 {
-		t.Fatalf("think calls %d want 20", n)
+	if n := len(scripted.Recorded); n != 30 {
+		t.Fatalf("think calls %d want 30", n)
 	}
 }
 
