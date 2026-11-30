@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- Usage snapshots: migration 5 adds hourly/daily `usage_snapshots`; idempotent rollup job runs at startup and hourly; `GET /api/usage/snapshots`. T3.2 / SPEC 187.
 - Usage attribution: migration 4 adds `usage_events.session_id`; RunService writes per-LLM-span and per-tool usage events with tenant/run/session/model/channel and a UTC `bucket_hour`; `ListUsageEventsByRun` queries one run. T3.1 / SPEC 187.
 - Load gate command `goso-loadtest` + `scripts/loadtest/run.sh`: 50/100 concurrent turns through RunService + scheduler, p50/p95/p99, heap/Sys and DB pool report. T2.3 / SPEC 187.
 - Session queue modes: cap 10, queue/followup/interrupt, 800ms-capable debounce, abort and global stop-all over WS `chat.send` / `chat.stopall`. T2.2 / SPEC 187.

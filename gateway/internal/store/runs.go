@@ -88,6 +88,7 @@ func storeMigrations() []schemamigrate.Migration {
 	out = append(out, runsMigration)
 	out = append(out, runtimeMigration)
 	out = append(out, usageAttributionMigration)
+	out = append(out, usageSnapshotMigration)
 	return out
 }
 

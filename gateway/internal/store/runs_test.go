@@ -111,7 +111,7 @@ func TestRunRegistryMigrationRecorded(t *testing.T) {
 	if err := st.db.QueryRow(`SELECT count(*) FROM schema_migrations`).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	if count != 4 {
-		t.Fatalf("schema_migrations rows = %d, want 4", count)
+	if count != 5 {
+		t.Fatalf("schema_migrations rows = %d, want 5", count)
 	}
 }

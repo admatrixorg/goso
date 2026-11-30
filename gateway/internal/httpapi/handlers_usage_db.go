@@ -71,6 +71,28 @@ func handleUsageEventList(st store.StoreIface) http.HandlerFunc {
 	}
 }
 
+// handleUsageSnapshots lists hourly/daily rollups.
+func handleUsageSnapshots(st store.StoreIface) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		x := store.Usage(st)
+		granularity := strings.TrimSpace(r.URL.Query().Get("granularity"))
+		if granularity == "" {
+			granularity = "hour"
+		}
+		if x == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"snapshots": []any{}, "total": 0})
+			return
+		}
+		rows, err := x.ListUsageSnapshots(requestTenant(r), granularity,
+			strings.TrimSpace(r.URL.Query().Get("from")), strings.TrimSpace(r.URL.Query().Get("to")))
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"snapshots": []any{}, "total": 0})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"snapshots": rows, "total": len(rows), "granularity": granularity})
+	}
+}
+
 // handleUsageEventSummary answers the event analytics cards, which count calls
 // and errors per tool, skill, MCP tool or runtime tool.
 func handleUsageEventSummary(st store.StoreIface, meter *billing.Store) http.HandlerFunc {

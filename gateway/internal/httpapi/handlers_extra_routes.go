@@ -42,6 +42,7 @@ func registerExtraRoutes(mux *http.ServeMux, opt Options) {
 	mux.HandleFunc("POST /v1/contacts/resolve", handleContactResolve(dir, st))
 	mux.HandleFunc("GET /v1/contacts/resolve", handleContactResolve(dir, st))
 
+	aliasAPI(mux, "GET /api/usage/snapshots", handleUsageSnapshots(opt.Store))
 	mux.HandleFunc("GET /v1/usage/events", handleUsageEventList(opt.Store))
 	mux.HandleFunc("GET /v1/usage/timeseries", handleUsageTimeseriesDB(opt.Store, opt.Meter))
 	mux.HandleFunc("GET /v1/usage/breakdown", handleUsageBreakdownDB(opt.Store, opt.Meter))

@@ -27,6 +27,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/serve"
 	"github.com/mqglobal/goso/gateway/internal/store"
+	"github.com/mqglobal/goso/gateway/internal/usage"
 	"github.com/mqglobal/goso/gateway/internal/vault"
 )
 
@@ -274,6 +275,7 @@ func runGateway(args []string) {
 
 	convertCtx, convertStop := context.WithCancel(context.Background())
 	defer convertStop()
+	go usage.Loop(convertCtx, st, time.Hour)
 	if vault.DoclingEnabled() {
 		worker := vault.NewConvertWorker(st, vault.Dir())
 		go worker.Loop(convertCtx)

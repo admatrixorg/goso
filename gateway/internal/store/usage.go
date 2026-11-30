@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -38,6 +40,59 @@ type UsageEvent struct {
 	ErrorCount   int     `json:"error_count"`
 	Metadata     string  `json:"metadata,omitempty"`
 	CreatedAt    string  `json:"created_at"`
+}
+
+// UsageSnapshot is one hourly or daily rollup of usage events.
+type UsageSnapshot struct {
+	ID            string  `json:"id"`
+	TenantID      string  `json:"-"`
+	BucketStart   string  `json:"bucket_start"`
+	Granularity   string  `json:"granularity"`
+	AgentID       string  `json:"agent_id,omitempty"`
+	Channel       string  `json:"channel,omitempty"`
+	Provider      string  `json:"provider,omitempty"`
+	Model         string  `json:"model,omitempty"`
+	RequestCount  int     `json:"request_count"`
+	LLMCallCount  int     `json:"llm_call_count"`
+	ToolCallCount int     `json:"tool_call_count"`
+	ErrorCount    int     `json:"error_count"`
+	InputTokens   int     `json:"input_tokens"`
+	OutputTokens  int     `json:"output_tokens"`
+	TotalTokens   int     `json:"total_tokens"`
+	CostUSD       float64 `json:"cost_usd"`
+	AvgDurationMS int     `json:"avg_duration_ms"`
+	CreatedAt     string  `json:"created_at"`
+	UpdatedAt     string  `json:"updated_at"`
+}
+
+var usageSnapshotMigration = schemamigrate.Migration{
+	Version: 5,
+	Name:    "usage-snapshots",
+	Statements: []string{
+		`CREATE TABLE IF NOT EXISTS usage_snapshots (
+			id TEXT PRIMARY KEY,
+			tenant_id TEXT NOT NULL DEFAULT 'default',
+			bucket_start TEXT NOT NULL DEFAULT '',
+			granularity TEXT NOT NULL DEFAULT 'hour',
+			agent_id TEXT NOT NULL DEFAULT '',
+			channel TEXT NOT NULL DEFAULT '',
+			provider TEXT NOT NULL DEFAULT '',
+			model TEXT NOT NULL DEFAULT '',
+			request_count INTEGER NOT NULL DEFAULT 0,
+			llm_call_count INTEGER NOT NULL DEFAULT 0,
+			tool_call_count INTEGER NOT NULL DEFAULT 0,
+			error_count INTEGER NOT NULL DEFAULT 0,
+			input_tokens INTEGER NOT NULL DEFAULT 0,
+			output_tokens INTEGER NOT NULL DEFAULT 0,
+			total_tokens INTEGER NOT NULL DEFAULT 0,
+			cost_usd REAL NOT NULL DEFAULT 0,
+			avg_duration_ms INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT '',
+			updated_at TEXT NOT NULL DEFAULT '',
+			UNIQUE(tenant_id, bucket_start, granularity, agent_id, channel, provider, model)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_usage_snapshots_lookup ON usage_snapshots(tenant_id, granularity, bucket_start)`,
+	},
 }
 
 // UsageCapPolicy is one spend or token ceiling.
@@ -80,6 +135,8 @@ type UsageStore interface {
 	InsertUsageEvent(UsageEvent) error
 	ListUsageEvents(tenant, agentID, provider, model, channel, from, to string, limit, offset int) ([]*UsageEvent, int)
 	ListUsageEventsByRun(tenant, runID string) ([]*UsageEvent, error)
+	RollupUsage(ctx context.Context, granularity string, bucketStart time.Time) (int, error)
+	ListUsageSnapshots(tenant, granularity, from, to string) ([]*UsageSnapshot, error)
 	UsageTotals(tenant, from, to string) map[string]float64
 	UsageBreakdown(tenant, groupBy, from, to string) []map[string]any
 	UsageSeries(tenant, groupBy, from, to string) []map[string]any
@@ -215,6 +272,127 @@ func (s *SQLiteStore) ListUsageEventsByRun(tenant, runID string) ([]*UsageEvent,
 			return nil, err
 		}
 		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// RollupUsage aggregates usage_events for one hour/day into usage_snapshots.
+// The upsert is idempotent: running it twice for the same bucket overwrites
+// the same row instead of duplicating it.
+func (s *SQLiteStore) RollupUsage(ctx context.Context, granularity string, bucketStart time.Time) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	granularity = strings.ToLower(strings.TrimSpace(granularity))
+	if granularity == "" {
+		granularity = "hour"
+	}
+	var span time.Duration
+	switch granularity {
+	case "hour":
+		span = time.Hour
+	case "day":
+		span = 24 * time.Hour
+	default:
+		return 0, fmt.Errorf("unknown usage granularity %q", granularity)
+	}
+	start := bucketStart.UTC().Truncate(span)
+	end := start.Add(span)
+	rows, err := s.db.Query(`SELECT tenant_id, agent_id, channel, provider, model,
+		COUNT(*),
+		COALESCE(SUM(CASE WHEN event_type LIKE 'llm%' THEN 1 ELSE 0 END),0),
+		COALESCE(SUM(CASE WHEN event_type LIKE 'tool%' THEN 1 ELSE 0 END),0),
+		COALESCE(SUM(error_count),0),
+		COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0), COALESCE(SUM(total_tokens),0),
+		COALESCE(SUM(cost_usd),0), COALESCE(CAST(AVG(duration_ms) AS INTEGER),0)
+		FROM usage_events WHERE event_time >= ? AND event_time < ?
+		GROUP BY tenant_id, agent_id, channel, provider, model`,
+		formatTime(start), formatTime(end))
+	if err != nil {
+		return 0, err
+	}
+	now := formatTime(time.Now())
+	collected := make([]UsageSnapshot, 0)
+	for rows.Next() {
+		var snap UsageSnapshot
+		if err := rows.Scan(&snap.TenantID, &snap.AgentID, &snap.Channel, &snap.Provider, &snap.Model,
+			&snap.RequestCount, &snap.LLMCallCount, &snap.ToolCallCount, &snap.ErrorCount,
+			&snap.InputTokens, &snap.OutputTokens, &snap.TotalTokens, &snap.CostUSD, &snap.AvgDurationMS); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		snap.ID = "us_" + newID()
+		snap.BucketStart = formatTime(start)
+		snap.Granularity = granularity
+		snap.CreatedAt, snap.UpdatedAt = now, now
+		collected = append(collected, snap)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+	count := 0
+	for _, snap := range collected {
+		_, err := s.db.Exec(`INSERT INTO usage_snapshots(
+			id, tenant_id, bucket_start, granularity, agent_id, channel, provider, model,
+			request_count, llm_call_count, tool_call_count, error_count,
+			input_tokens, output_tokens, total_tokens, cost_usd, avg_duration_ms,
+			created_at, updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+			ON CONFLICT(tenant_id, bucket_start, granularity, agent_id, channel, provider, model)
+			DO UPDATE SET request_count=excluded.request_count, llm_call_count=excluded.llm_call_count,
+				tool_call_count=excluded.tool_call_count, error_count=excluded.error_count,
+				input_tokens=excluded.input_tokens, output_tokens=excluded.output_tokens,
+				total_tokens=excluded.total_tokens, cost_usd=excluded.cost_usd,
+				avg_duration_ms=excluded.avg_duration_ms, updated_at=excluded.updated_at`,
+			snap.ID, snap.TenantID, snap.BucketStart, snap.Granularity, snap.AgentID, snap.Channel,
+			snap.Provider, snap.Model, snap.RequestCount, snap.LLMCallCount, snap.ToolCallCount,
+			snap.ErrorCount, snap.InputTokens, snap.OutputTokens, snap.TotalTokens, snap.CostUSD,
+			snap.AvgDurationMS, snap.CreatedAt, snap.UpdatedAt)
+		if err != nil {
+			return count, err
+		}
+		count++
+	}
+	return count, nil
+}
+
+// ListUsageSnapshots returns snapshots for one tenant/granularity and window.
+func (s *SQLiteStore) ListUsageSnapshots(tenant, granularity, from, to string) ([]*UsageSnapshot, error) {
+	if strings.TrimSpace(granularity) == "" {
+		granularity = "hour"
+	}
+	q := `SELECT id, tenant_id, bucket_start, granularity, agent_id, channel, provider, model,
+		request_count, llm_call_count, tool_call_count, error_count,
+		input_tokens, output_tokens, total_tokens, cost_usd, avg_duration_ms, created_at, updated_at
+		FROM usage_snapshots WHERE tenant_id=? AND granularity=?`
+	args := []any{NormalizeTenant(tenant), granularity}
+	if strings.TrimSpace(from) != "" {
+		q += ` AND bucket_start >= ?`
+		args = append(args, from)
+	}
+	if strings.TrimSpace(to) != "" {
+		q += ` AND bucket_start <= ?`
+		args = append(args, to)
+	}
+	q += ` ORDER BY bucket_start`
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]*UsageSnapshot, 0)
+	for rows.Next() {
+		var snap UsageSnapshot
+		if err := rows.Scan(&snap.ID, &snap.TenantID, &snap.BucketStart, &snap.Granularity,
+			&snap.AgentID, &snap.Channel, &snap.Provider, &snap.Model, &snap.RequestCount,
+			&snap.LLMCallCount, &snap.ToolCallCount, &snap.ErrorCount, &snap.InputTokens,
+			&snap.OutputTokens, &snap.TotalTokens, &snap.CostUSD, &snap.AvgDurationMS,
+			&snap.CreatedAt, &snap.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, &snap)
 	}
 	return out, rows.Err()
 }
