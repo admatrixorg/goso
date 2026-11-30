@@ -24,7 +24,6 @@ ENV PATH="/opt/pyenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin
 	PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY --from=build /out/goso-gateway /usr/local/bin/goso-gateway
 COPY --from=build /out/goso-backfill /usr/local/bin/goso-backfill
-COPY --from=build /out/goso-backfill /usr/local/bin/goso-backfill
 USER goso
 WORKDIR /data
 VOLUME /data
