@@ -288,6 +288,9 @@ func (s *PostgresStore) migratePostgres() error {
 	if err := schemamigrate.Ensure(context.Background(), s.db.db, "postgres", storeMigrations()); err != nil {
 		return fmt.Errorf("postgres migrate ledger: %w", err)
 	}
+	if err := s.migrateOpsTimestamps(); err != nil {
+		return fmt.Errorf("postgres ops timestamps: %w", err)
+	}
 	return nil
 }
 

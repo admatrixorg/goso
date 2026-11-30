@@ -770,6 +770,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp khi CI xanh; T8.2 backfill/FK",
       "note": "Migration 8: subagent, channel memory, usage rollups/caps, shares/grants/MCP; idempotent."
+    },
+    {
+      "id": "#165",
+      "title": "feat(store): backfill, timestamptz shadow and FK indexes (T8.2)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/165",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T8.2 / SPEC 187",
+      "head": "feat/187-t8.2-backfill-timestamps",
+      "mergeable": "UNKNOWN",
+      "status": "CI đang chạy, chờ gộp",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp khi CI xanh; T9.1 ops/scale",
+      "note": "Migration 9 indexes; goso-backfill; 19 timestamptz shadow + trigger; idempotent."
     }
   ]
 };

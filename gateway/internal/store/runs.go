@@ -92,6 +92,7 @@ func storeMigrations() []schemamigrate.Migration {
 	out = append(out, consolidationMigration)
 	out = append(out, channelQueueMigration)
 	out = append(out, opsTablesMigration)
+	out = append(out, opsIndexesMigration)
 	return out
 }
 
