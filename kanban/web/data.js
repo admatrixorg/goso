@@ -428,6 +428,42 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1",
       "note": "WS chat qua runtime + runhub; tenant-safe session lookup; docs 187. Deploy: image 9d54e58, health OK."
+    },
+    {
+      "id": "#144",
+      "title": "feat(llm): two-tier provider failover with cooldown (T6.1)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/144",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "T6.1 / SPEC 187",
+      "head": "feat/187-t6.1-provider-failover",
+      "mergeable": "MERGED",
+      "status": "merged 30/11 (8b31f20)",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Đã có trong image 11e8b56; bật fallback model khác khi có nhu cầu",
+      "note": "Failover 2 tầng + cooldown; stream không đổi provider sau delta đầu."
+    },
+    {
+      "id": "#145",
+      "title": "feat(store): versioned schema ledger + GOSO/GoClaw parity harness (T0.2)",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/145",
+      "kind": "pr",
+      "stream": "van-hanh",
+      "spec": "T0.2 / SPEC 187",
+      "head": "feat/187-t0.2-migrations-parity",
+      "mergeable": "MERGED",
+      "status": "merged 30/11 (11e8b56)",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Dùng goso-parity làm cổng đo cho T1.3/T9.2",
+      "note": "schema_migrations baseline live trên VPS 2; parity 24h/7d đã chạy."
     }
   ]
 };

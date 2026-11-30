@@ -9,9 +9,12 @@
 
 | Ticket | Trạng thái | Bằng chứng |
 |---|---|---|
-| T0.1–T9.2 | Todo | Chưa implement; chờ duyệt graph |
+| T0.1 | Done | PR #142 squash `9d54e58`; deployed VPS 2 image `9d54e58`; WS status/abort smoke OK |
+| T0.2 | Done | PR #145 squash `11e8b56`; `schema_migrations` baseline live on VPS 2; parity 24h/7d captured in `docs/qa/187-t0.2-migrations-parity.md` |
+| T6.1 | Done | PR #144 squash `8b31f20`; image `11e8b56` contains `CooldownTracker`; failover/cooldown tests pass |
+| T1.1–T9.2 | Todo | Chờ triển khai theo graph |
 
-**Frontier hiện tại:** T0.1.
+**Frontier hiện tại:** T1.1, T4.3, T8.1.
 
 ## 2. Đồ thị ticket
 

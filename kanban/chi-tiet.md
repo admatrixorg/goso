@@ -22,7 +22,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`15`)
+## 5. ✅ Done (`17`)
 **Gộp trong 7 ngày (`14`):**
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -41,6 +41,10 @@
 
 - **[#142](https://github.com/admatrixorg/goso/pull/142)** feat(gateway): run Control Plane chat on the agent runtime (SPEC 185) (SPEC SPEC 185, `feat/187-p0-work-engine`, `MERGED`, merged 30/11 bằng admin (9d54e58)) — *Owner: admatrixmdp* — ➡️ Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1
   - WS chat qua runtime + runhub; tenant-safe session lookup; docs 187. Deploy: image 9d54e58, health OK.
+- **[#144](https://github.com/admatrixorg/goso/pull/144)** feat(llm): two-tier provider failover with cooldown (T6.1) (SPEC T6.1 / SPEC 187, `feat/187-t6.1-provider-failover`, `MERGED`, merged 30/11 (8b31f20)) — *Owner: admatrixmdp* — ➡️ Đã có trong image 11e8b56; bật fallback model khác khi có nhu cầu
+  - Failover 2 tầng + cooldown; stream không đổi provider sau delta đầu.
+- **[#145](https://github.com/admatrixorg/goso/pull/145)** feat(store): versioned schema ledger + GOSO/GoClaw parity harness (T0.2) (SPEC T0.2 / SPEC 187, `feat/187-t0.2-migrations-parity`, `MERGED`, merged 30/11 (11e8b56)) — *Owner: admatrixmdp* — ➡️ Dùng goso-parity làm cổng đo cho T1.3/T9.2
+  - schema_migrations baseline live trên VPS 2; parity 24h/7d đã chạy.
 
 ## Bảng kiểm tra nhanh
 
@@ -66,3 +70,5 @@
 | [#128](https://github.com/admatrixorg/goso/pull/128) | Done | admatrixmdp | Sửa lỗi | gộp 2026-11-24 |  | `fix/channel-list-order` |  |  |
 | [GOP-KHAC](https://github.com/admatrixorg/goso/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-11-20) | Done | nhiều người |  |  |  |  |  |  |
 | [#142](https://github.com/admatrixorg/goso/pull/142) | Done | admatrixmdp | Tính năng | merged 30/11 bằng admin (9d54e58) | MERGED | `feat/187-p0-work-engine` |  | Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1 |
+| [#144](https://github.com/admatrixorg/goso/pull/144) | Done | admatrixmdp | Tính năng | merged 30/11 (8b31f20) | MERGED | `feat/187-t6.1-provider-failover` |  | Đã có trong image 11e8b56; bật fallback model khác khi có nhu cầu |
+| [#145](https://github.com/admatrixorg/goso/pull/145) | Done | admatrixmdp | Vận hành / CI | merged 30/11 (11e8b56) | MERGED | `feat/187-t0.2-migrations-parity` |  | Dùng goso-parity làm cổng đo cho T1.3/T9.2 |

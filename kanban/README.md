@@ -25,7 +25,7 @@ flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
   DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n15 thẻ"]
+  REVIEW --> DONE["Done\n17 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -43,7 +43,7 @@ flowchart LR
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>15</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>17</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -80,6 +80,8 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/128">#128</a></strong><br>fix(channels): show a freshly created channel on the first page<br><sub>admatrixmdp · gộp 2026-11-24 · <code>fix/channel-list-order</code></sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-11-20">GOP-KHAC</a></strong><br>Thêm 38 PR gộp khác trong 7 ngày<br><sub>nhiều người</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/142">#142</a></strong> · SPEC SPEC 185<br>feat(gateway): run Control Plane chat on the agent runtime (SPEC 185)<br><sub>admatrixmdp · merged 30/11 bằng admin (9d54e58) · MERGED · <code>feat/187-p0-work-engine</code></sub><br><sub>➡️ Đã deploy VPS 2 image 9d54e58; theo dõi smoke + bắt đầu T0.2/T6.1</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/144">#144</a></strong> · SPEC T6.1 / SPEC 187<br>feat(llm): two-tier provider failover with cooldown (T6.1)<br><sub>admatrixmdp · merged 30/11 (8b31f20) · MERGED · <code>feat/187-t6.1-provider-failover</code></sub><br><sub>➡️ Đã có trong image 11e8b56; bật fallback model khác khi có nhu cầu</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/145">#145</a></strong> · SPEC T0.2 / SPEC 187<br>feat(store): versioned schema ledger + GOSO/GoClaw parity harness (T0.2)<br><sub>admatrixmdp · merged 30/11 (11e8b56) · MERGED · <code>feat/187-t0.2-migrations-parity</code></sub><br><sub>➡️ Dùng goso-parity làm cổng đo cho T1.3/T9.2</sub></p>
 </td>
 </tr>
 </tbody>
