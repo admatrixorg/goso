@@ -58,12 +58,6 @@ func (s *PostgresStore) migrateOpsTimestamps() error {
 		if err := s.ensureTimestampTrigger(spec.table, spec.col); err != nil {
 			log.Printf("goso store: timestamptz trigger %s.%s: %v", spec.table, spec.col, err)
 		}
-		if spec.table == "usage_events" && spec.col == "event_time" {
-			if _, err := s.db.db.Exec(`UPDATE usage_events SET event_time_ts = created_at::timestamptz
-				WHERE event_time_ts IS NULL AND created_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'`); err != nil {
-				log.Printf("goso store: timestamptz usage_events.event_time fallback: %v", err)
-			}
-		}
 	}
 	return nil
 }
