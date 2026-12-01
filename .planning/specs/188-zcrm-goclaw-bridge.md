@@ -1,6 +1,6 @@
 # SPEC 188 — Cầu ZaloCRM ↔ goso: hợp đồng API + MCP (bản đang chạy ở GoClaw/OrbStack)
 
-> Trạng thái: **draft, chờ LOCK**. Tracker file-based: `.planning/specs` + `.planning/plans`.
+> Trạng thái: **LOCKED 2026-12-01** (câu hỏi mở đã chốt ở §8). Tracker file-based: `.planning/specs` + `.planning/plans`.
 > Bằng chứng đo ngày 01/12/2026 trên OrbStack đang chạy:
 > - ZaloCRM: `~/Documents/goclaw-binary/zcrm-050` @ `8c44b84f`, container `zalo-crm-app` (127.0.0.1:13080), compose project `zalocrm`.
 > - GoClaw: `~/Documents/goclaw/goclaw-source-v3.14.0` @ nguyên bản 3.14.0, container `docker-global-secure-goclaw-1` (127.0.0.1:18790); DB Postgres `goclaw` (11 kênh `zcrm`, `mcp_servers` có `zalocrm`).
@@ -179,8 +179,12 @@ Ghi chú: goso hiện coi **mọi 4xx là cuối** (đúng cho các mã trên), 
 | Media 20 MB làm nghẽn RAM | Đọc có trần + `io.LimitReader`; không buffer toàn bộ vào DB |
 | MCP tool ghi bị gọi không kiểm duyệt | Chỉ đăng ký tool đọc cho agent bán hàng; tool ghi qua Approval Gate của goso (SPEC 014 AC-04) |
 
-## 8. Câu hỏi mở
+## 8. Câu hỏi đã chốt (2026-12-01)
 
-1. Tenant goso ↔ org ZaloCRM có **1:1** không? (đề xuất: có — đơn giản hoá chìa và `account_id`).
-2. Khi chuyển sang goso, giữ **cùng cổng 18790 + alias `goclaw`** (CRM không phải sửa gì) hay đổi URL sang `host.docker.internal:8080`? (đề xuất: alias, đổi sau).
-3. Media: có cần giữ ảnh trong workspace goso (`GOSO_WORKSPACE`) hay chỉ đưa inline cho model? (đề xuất: inline + lưu, như hiện tại).
+| # | Câu hỏi | Chốt | Ghi vào |
+|---|---|---|---|
+| 1 | Tenant goso ↔ org ZaloCRM | **1:1**. Chìa org = `bridge_secret` của mọi kênh trong tenant | decisions #18 |
+| 2 | Địa chỉ CRM gọi goso | **Alias mạng `goclaw`, cổng 8080**, trong stack `zalocrm` (`compose.zcrm.yml`). `host.docker.internal` chỉ là đường tạm khi chạy trên máy dev | decisions #19 |
+| 3 | Media lưu hay chỉ inline | **Lưu + inline** như hiện tại (`GOSO_WORKSPACE` bật thì lưu, ảnh vẫn vào model) | — |
+| 4 | `/internal/tenants/:tid/agents` | **Không làm** trên goso | decisions #20 |
+| 5 | `/api/internal/goclaw/context` | **Không dùng** — bridge delta-only | decisions #21 |

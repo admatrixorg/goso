@@ -4,16 +4,22 @@ package channel
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/secrets"
+	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
 // These tests pin the wire contract ZaloCRM speaks (BRIDGE_VERSION 2). The
@@ -256,5 +262,77 @@ func TestZCRMMediaFallsBackToContentURL(t *testing.T) {
 	}
 	if got, _ := replies[0]["content"].(string); !strings.Contains(got, "<media:image") {
 		t.Fatalf("answer %q does not carry the fallback image", got)
+	}
+}
+
+// newSQLiteBridgeFixture is the same bridge on a real store, which is what a
+// deployment runs. The in-memory store of newBridgeFixture cannot show what
+// survives a restart.
+func newSQLiteBridgeFixture(t *testing.T) *bridgeFixture {
+	t.Helper()
+	key, err := secrets.RandomKeyHex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOSO_MASTER_KEY", key)
+	st, err := store.OpenSQLite(filepath.Join(t.TempDir(), "goso.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	crm := newFakeCRM(t, keyA)
+	agentA, _ := st.CreateAgent(store.Agent{AgentKey: "minh-an", DisplayName: "Minh An", TenantID: "tenant-a"})
+	if err := st.PutChannelConfig(store.ChannelConfig{
+		Name: bridgeA, Enabled: true, AgentID: agentA.ID,
+		Settings: map[string]string{SettingAccountID: "acc-a", SettingCRMBaseURL: crm.srv.URL},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := secrets.Put(st, SecretName(bridgeA, KindBridge), []byte(keyA)); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	build := func() *ZCRMBridge {
+		b := &ZCRMBridge{Store: st, LLM: llm.Echo{}, HTTPClient: crm.srv.Client()}
+		b.now = func() time.Time { return now }
+		b.run = func(f func()) { f() }
+		return b
+	}
+	return &bridgeFixture{st: st, bridge: build(), crm: crm, now: now, agentA: agentA, rebuild: build}
+}
+
+// A restart must not lose the two facts the bridge earned from the customer's
+// message: that it was already answered, and which lease the conversation is on.
+func TestZCRMStateSurvivesRestart(t *testing.T) {
+	fx := newSQLiteBridgeFixture(t)
+	data := crmEventData(nil)
+	if w := fx.postContract(t, contractCall{data: data, nonce: "n-1"}); w.Code != http.StatusAccepted {
+		t.Fatalf("first %d %s", w.Code, w.Body.String())
+	}
+
+	// The process restarts: a fresh bridge over the same store.
+	fx.bridge = fx.rebuild()
+
+	dup := fx.postContract(t, contractCall{data: data, nonce: "n-2"})
+	if dup.Code != http.StatusAccepted || !strings.Contains(dup.Body.String(), "duplicate") {
+		t.Fatalf("after restart %d %s", dup.Code, dup.Body.String())
+	}
+	if replies, _ := fx.crm.got(); len(replies) != 1 {
+		t.Fatalf("replies %d, want one answer across the restart", len(replies))
+	}
+
+	// The agent can still write on its own: the lease came from the store.
+	if err := fx.bridge.SendText(context.Background(), bridgeA, "conv-1", "chốt đơn nhé"); err != nil {
+		t.Fatalf("send after restart: %v", err)
+	}
+	replies, _ := fx.crm.got()
+	if len(replies) != 2 {
+		t.Fatalf("replies %d, want the agent's follow-up", len(replies))
+	}
+	if got, _ := replies[1]["content"].(string); !strings.Contains(got, "chốt đơn") {
+		t.Fatalf("follow-up %v", replies[1])
+	}
+	if replies[1]["agentLease"] != float64(7) {
+		t.Fatalf("lease %v, want the stored one", replies[1]["agentLease"])
 	}
 }

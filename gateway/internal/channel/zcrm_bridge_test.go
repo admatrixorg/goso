@@ -98,11 +98,12 @@ func (failingLLM) Chat(context.Context, []llm.Message) (string, error) {
 }
 
 type bridgeFixture struct {
-	st     store.StoreIface
-	bridge *ZCRMBridge
-	crm    *fakeCRM
-	now    time.Time
-	agentA *store.Agent
+	st      store.StoreIface
+	bridge  *ZCRMBridge
+	crm     *fakeCRM
+	now     time.Time
+	agentA  *store.Agent
+	rebuild func() *ZCRMBridge // simulates a restart over the same store
 }
 
 const (

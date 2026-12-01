@@ -46,7 +46,12 @@ func TestP0OpsTablesPresentAndIdempotent(t *testing.T) {
 	}
 	defer st2.Close()
 	var count int
-	if err := st2.db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&count); err != nil || count != 9 {
-		t.Fatalf("ledger after reopen = %d, %v", count, err)
+	if want := len(storeMigrations()); func() bool {
+		if err := st2.db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&count); err != nil {
+			t.Fatalf("ledger query: %v", err)
+		}
+		return count != want
+	}() {
+		t.Fatalf("ledger after reopen = %d, want %d", count, want)
 	}
 }

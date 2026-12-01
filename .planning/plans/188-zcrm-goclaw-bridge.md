@@ -17,7 +17,7 @@ T01 (golden hợp đồng) ──┬── T02 (dedupe messageId + log 4xx)
 T05 (docs hợp đồng) ── T06 (smoke + compose) ── T07 (lease bền + xoay chìa)
 ```
 
-**Frontier (không bị chặn):** T01, T05.
+**Frontier (không bị chặn):** — (mọi ticket đã đóng hoặc park; xem cột Trạng thái).
 
 ## Bảng ticket
 
@@ -28,11 +28,11 @@ T05 (docs hợp đồng) ── T06 (smoke + compose) ── T07 (lease bền + 
 | T03 | Media đi qua `POST /api/internal/goclaw/media` (ký HMAC), fallback URL trong `content` khi CRM 404 | `zcrm_bridge.go`, `zcrm_media_test.go` | T01 | `go test ... -run ZCRMMedia` | ✅ |
 | T04 | Bỏ qua sự kiện `channel` khác `zalo` (ACK, không gọi agent) | `zcrm_bridge.go` | T01 | `go test ... -run ZCRMChannel` | ✅ |
 | T05 | `docs/SETUP.md` §ZaloCRM bridge + `docs/RUNBOOK.md`: bảng §4 của SPEC, lệnh kiểm từng bước | `docs/SETUP.md`, `docs/RUNBOOK.md` | — | đọc + `grep` | ✅ |
-| T06 | `scripts/zcrm-smoke.sh`: kiểm A (ký + gửi thử → 202/401), B (reply/media), C (`tools/list` MCP); compose overlay join `zalocrm_default` | `scripts/zcrm-smoke.sh`, `compose.zcrm.yml` | T05 | `./scripts/zcrm-smoke.sh --dry-run` | ⏳ |
-| T07 | Lease bền (bảng `channel_leases`) + runbook xoay chìa theo org (active/pending/previous) | `store`, `zcrm_send.go` | T06 | `go test ... -run ZCRMLease` | ⏳ |
-| T08 | Đăng ký `zalocrm-mcp` thành connector `mcp-http` + link agent + test `tools/list`; tài liệu chìa `zcrm_sk_…` theo tenant | `scripts/zcrm-mcp-register.sh`, docs | T01 | `POST /api/connectors` → 201; `/test` → OK | ⏳ |
-| T09 | Quyết định `/internal/tenants/:tid/agents` (sidecar đọc Postgres GoClaw) — bỏ hay thay bằng endpoint goso | SPEC phụ | T08 | quyết định ghi vào `decisions.md` | ⏳ |
-| T10 | Nạp `/context` khi session mới (tuỳ chọn, chỉ khi khách quay lại sau lâu) | `zcrm_bridge.go` | T03 | `go test ... -run ZCRMContext` | ⏳ |
+| T06 | `scripts/zcrm-smoke.sh`: A (202/401/412), B (reply + media sống), C (initialize + tools/list); `compose.zcrm.yml` chạy goso trong stack `zalocrm` với alias `goclaw` | `scripts/zcrm-smoke.sh`, `compose.zcrm.yml` | T05 | `./scripts/zcrm-smoke.sh --dry-run` + chạy B với ZaloCRM thật | ✅ |
+| T07 | Lease + dedupe bền qua restart (bảng `channel_leases`, `channel_seen_messages`) + runbook xoay chìa | `store/channel_bridge.go`, `zcrm_send.go` | T06 | `go test ./gateway/internal/store -run ChannelBridge` + `TestZCRMStateSurvivesRestart` | ✅ |
+| T08 | Đăng ký `zalocrm-mcp` thành connector `mcp-http` + gắn agent + test `tools/list`; chạy lại không nhân đôi (409 = đã có) | `scripts/zcrm-mcp-register.sh`, RUNBOOK §7.4 | T01 | `./scripts/zcrm-mcp-register.sh --dry-run` | ✅ |
+| T09 | Quyết định `/internal/tenants/:tid/agents` | `.planning/decisions.md` #20 | T08 | đã ghi quyết định | ✅ (không làm) |
+| T10 | Nạp `/context` khi session mới | — | T03 | đã ghi quyết định | ⏸ park (decisions #21: delta-only) |
 
 ## Vì sao thứ tự này
 

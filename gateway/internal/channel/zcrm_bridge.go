@@ -188,13 +188,23 @@ func (b *ZCRMBridge) seen(nonce string, now time.Time) bool {
 // seenMessage reports whether this customer message was already answered.
 // ZaloCRM's eventId carries a random suffix per attempt, so it cannot be the
 // dedupe key; accountId + messageId is stable across retries.
-func (b *ZCRMBridge) seenMessage(accountID, messageID string, now time.Time) bool {
+func (b *ZCRMBridge) seenMessage(channel, accountID, messageID string, now time.Time) bool {
+	channel = strings.TrimSpace(channel)
 	accountID = strings.TrimSpace(accountID)
 	messageID = strings.TrimSpace(messageID)
-	if accountID == "" || messageID == "" {
+	if channel == "" || accountID == "" || messageID == "" {
 		return false
 	}
-	key := accountID + "\x00" + messageID
+	// The record outlives a restart, so a delivery ZaloCRM retries after the
+	// gateway came back is still recognised as answered.
+	if x := store.ChannelBridge(b.Store); x != nil {
+		first, err := x.MarkChannelSeen(channel, messageID, now, now.Add(zcrmSeenTTL))
+		if err == nil {
+			return !first
+		}
+		log.Printf("goso channel %s: zcrm dedupe store: %v", channel, err)
+	}
+	key := channel + "\x00" + accountID + "\x00" + messageID
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.seenMsgs == nil {
@@ -316,7 +326,7 @@ func (b *ZCRMBridge) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 	// carries a random suffix per attempt, so the check keys on the customer
 	// message. It runs after every refusal above, so a refused event (503 for a
 	// disabled channel or a missing agent) can still be retried by ZaloCRM.
-	if b.seenMessage(accountID, ev.Data.MessageID, now) {
+	if b.seenMessage(owner.cfg.Name, accountID, ev.Data.MessageID, now) {
 		writeBridgeAccepted(w, true)
 		return
 	}
