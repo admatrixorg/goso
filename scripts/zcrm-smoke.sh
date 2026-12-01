@@ -47,7 +47,16 @@ need() {
 }
 
 hmac() {
-  printf '%s' "$2" | openssl dgst -sha256 -hmac "$1" -r | cut -d' ' -f1
+  # hmac <chìa> <file>: ký đúng từng byte của tệp. Không dùng $(cat ...) vì
+  # command substitution cắt newline cuối, chữ ký sẽ lệch thân tin đã gửi.
+  openssl dgst -sha256 -hmac "$1" -r "$2" | cut -d' ' -f1
+}
+
+signed_bytes() {
+  # signed_bytes <timestamp> <nonce> <body-file> -> in ra tệp "ts.nonce.body"
+  out="$tmp/sign-$(nonce).bin"
+  { printf '%s.%s.' "$1" "$2"; cat "$3"; } > "$out"
+  printf '%s' "$out"
 }
 
 now_ms() {
@@ -63,7 +72,7 @@ nonce() {
 post_bridge() {
   secret="$1"; version="$2"; body="$3"
   ts="$(now_ms)"; n="$(nonce)"
-  sig="$(hmac "$secret" "$ts.$n.$(cat "$body")")"
+  sig="$(hmac "$secret" "$(signed_bytes "$ts" "$n" "$body")")"
   curl -sS -o /dev/null -w '%{http_code}' -X POST "$GOSO_URL$BRIDGE_PATH" \
     -H "Content-Type: $CT" -H "X-Goclaw-Version: $version" \
     -H "X-Goclaw-Timestamp: $ts" -H "X-Goclaw-Nonce: $n" \

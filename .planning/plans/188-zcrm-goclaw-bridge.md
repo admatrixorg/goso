@@ -61,3 +61,13 @@ T05 (docs hợp đồng) ── T06 (smoke + compose) ── T07 (lease bền + 
 | T06 (MCP sống) | `curl -X POST 127.0.0.1:3200/mcp` | 401 không chìa / 401 chìa sai ⇒ sidecar sống và có cổng xác thực |
 | T07 | `go test ./gateway/internal/store -run ChannelBridge` + `TestZCRMStateSurvivesRestart` | lease + dedupe sống qua restart (SQLite thật) |
 | T08 | `./scripts/zcrm-mcp-register.sh --dry-run` | in đúng 3 bước: tạo connector → gắn agent → test tools/list |
+## Chạy thật cuối cùng (gateway dựng tại chỗ, DB SQLite, provider echo)
+
+| Việc | Lệnh | Kết quả |
+|---|---|---|
+| Cấu hình kênh | `POST /v1/channel-instances` (zalo-personal, agent, settings account_id/crm_base_url) + `PUT /v1/channels/<tenant>%2Fzalo-personal%2Fshop/secrets` | 201 / 200 |
+| A1–A3 | `scripts/zcrm-smoke.sh` | 3 PASS: 202 ký đúng, 401 chìa sai, 412 lệch version |
+| Trùng tin | cùng `messageId`, nonce khác | 202 `{"ok":true}` rồi 202 `{"ok":true,"duplicate":true}`, 1 session |
+| Restart | kill + dựng lại trên cùng DB, gửi lại cùng tin | vẫn `duplicate` ⇒ migration v10 + store chạy trong binary thật |
+
+> Lỗi do chạy thật bắt được: bản đầu của `zcrm-smoke.sh` ký bằng `$(cat body)` (command substitution cắt newline cuối) nên chữ ký lệch thân tin → A1 luôn 401. Đã sửa: ký trực tiếp trên tệp (`openssl dgst -hmac … -r <file>`).
