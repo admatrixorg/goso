@@ -204,3 +204,111 @@ curl -sS http://127.0.0.1:8080/healthz
 curl -sS -H "Authorization: Bearer $GOSO_ADMIN_TOKEN" http://127.0.0.1:8080/api/agents
 make verify
 ```
+## 7. Cầu ZaloCRM (bridge v2)
+
+Hợp đồng đầy đủ: `.planning/specs/188-zcrm-goclaw-bridge.md` §4. Dưới đây là phần vận hành.
+
+### 7.1 Kiểm cầu đang sống
+
+```bash
+# goso thấy kênh nào đang cầu nối (cần bridge_secret + account_id + crm_base_url)
+curl -sS -H "Authorization: Bearer $GOSO_ADMIN_TOKEN" \
+  "http://127.0.0.1:8080/api/channels?tenant=<tenant>" | jq '.[] | select(.name|test("zalo-personal"))'
+
+# ký thử một sự kiện đúng như ZaloCRM rồi gửi: 202 = chữ ký + version + kênh đều khớp
+BODY='{"eventId":"zcrm:probe:1","event":"message.received","timestamp":"'"$(date -u +%FT%TZ)"'","data":{"accountId":"<account_id>","channel":"zalo","messageId":"probe-1","conversationId":"probe-conv","senderUid":"probe","senderName":"Probe","content":"ping","contentType":"text","threadType":"user","agentLease":1}}'
+TS=$(($(date +%s)*1000)); NONCE=$(uuidgen)
+SIG=$(printf '%s.%s.%s' "$TS" "$NONCE" "$BODY" | openssl dgst -sha256 -hmac "$BRIDGE_SECRET" -r | cut -d' ' -f1)
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$GOSO_URL/api/channels/zalo-personal/bridge" \
+  -H 'Content-Type: application/vnd.goclaw-bridge+json' -H 'X-Goclaw-Version: 2' \
+  -H "X-Goclaw-Timestamp: $TS" -H "X-Goclaw-Nonce: $NONCE" -H "X-Goclaw-Signature: $SIG" \
+  --data "$BODY"
+```
+
+| Mã | Nghĩa | Việc làm |
+|---|---|---|
+| 202 `{"ok":true}` | nhận và đã chạy lượt | — |
+| 202 `duplicate` | ZaloCRM gửi lại tin đã trả lời | bình thường |
+| 401 | sai chìa, lệch giờ > 5 phút, hoặc chìa của org khác | so lại `bridge_secret` với `integrations.shared_secret` của org |
+| 409 | trùng nonce | CRM gửi lại cùng một request — bình thường |
+| 412 | lệch `x-goclaw-version` | một bên đã lên version mới: dừng, đọc SPEC §4.1 |
+| 503 | kênh tắt hoặc chưa gắn agent | bật kênh / gắn agent; ZaloCRM sẽ tự gửi lại |
+
+### 7.2 Khi khách không nhận được trả lời
+
+1. `grep "zcrm reply" <log>` — dòng `zcrm reply refused (4xx)` nghĩa là CRM từ chối (thân tin sai, quá 8 000 ký tự, ảnh > 15 MB). Dòng `http 409` là người thật đã tiếp quản: **không phải lỗi**.
+2. `grep "archived media: http"` — media 404 là CRM chưa kịp lưu; goso đã tự lùi về link trong `content`.
+3. Kiểm `crm_base_url` **nhìn từ goso** (không phải nhìn từ trình duyệt): `curl -sS -o /dev/null -w '%{http_code}\n' $CRM_BASE/api/internal/goclaw/reply` → 415 là đúng (đường sống, chỉ thiếu content-type).
+
+### 7.3 Xoay chìa theo org
+
+1. Sinh chìa mới: `openssl rand -hex 32`.
+2. Ghi vào **mọi kênh** của tenant: `PUT /api/channels/{name}/secrets {"bridge_secret":"<mới>"}`.
+3. Xoay ở ZaloCRM (`integrations` type `goclaw_bridge`, cửa sổ active/pending/previous) — CRM chấp nhận cả chìa cũ trong lúc chuyển.
+4. Kiểm §7.1 rồi mới đóng cửa sổ. Sai thứ tự: tin khách rơi vào 401 và bị xếp hàng chờ.
+
+### 7.4 MCP — nối `zalocrm-mcp` vào goso
+
+Sidecar MCP của ZaloCRM (cổng 3200, `/mcp`) là đường agent đọc/ghi CRM. Chìa là **credential Service API của CRM** (`zcrm_sk_<12>.<43>`), mỗi tenant một chìa — không dùng chung.
+
+**Địa chỉ MCP — ba cách, chọn theo nơi goso chạy:**
+
+| goso chạy ở đâu | `MCP_URL` | Ghi chú |
+|---|---|---|
+| Cùng máy với ZaloCRM (OrbStack/Docker host) | `http://127.0.0.1:3200/mcp` | Sidecar chỉ bind loopback |
+| Cùng mạng compose | `http://zalocrm-mcp:3200/mcp` | Phải join mạng của stack `zalocrm` |
+| **Máy khác (VPS 2)** | `https://zcrm-mcp.admatrix.vn/mcp` | Tunnel Cloudflare đã có sẵn (→ 127.0.0.1:3200); đã kiểm: 401 khi không chìa, 15 tool khi có chìa |
+
+Không bắt buộc cùng mạng — chỉ cần goso **gọi được** `MCP_URL`.
+
+```bash
+GOSO_URL=http://127.0.0.1:8080 GOSO_ADMIN_TOKEN=... \
+AGENT_ID=<agents.id> MCP_URL=http://zalocrm-mcp:3200/mcp MCP_TOKEN=zcrm_sk_... \
+./scripts/zcrm-mcp-register.sh
+```
+
+Script làm ba việc, chạy lại không nhân đôi: tạo connector `zalocrm` (transport `mcp-http`), gắn vào agent, rồi `/api/connectors/zalocrm/test` để liệt kê tool thật.
+
+| Hiện tượng | Nghĩa | Việc làm |
+|---|---|---|
+| tạo connector 400 `master key required` | goso chưa có `GOSO_MASTER_KEY` | đặt biến rồi tạo lại (chìa được mã hoá khi lưu) |
+| `/test` 502/503 | MCP không tới được từ goso | gọi thử từ chính máy goso: `curl -sS -o /dev/null -w '%{http_code}' -X POST $MCP_URL -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data '{}'` → 401 (thiếu chìa) là **sống**; 000/502 là sai địa chỉ, tunnel hoặc mạng |
+| `/test` 401 | chìa hết hạn/thu hồi | phát chìa mới trong CRM, chạy lại script |
+| `/test` trả `200` nhưng `ok:false` + `Server not initialized` | goso bản cũ gọi `tools/list` mà không mở phiên MCP | nâng goso lên bản có handshake `initialize` + `Mcp-Session-Id` (SPEC 188 §4.4 C1) |
+| tool thiếu (`contact_search` không có) | scope của chìa hẹp | cấp lại chìa có scope đọc CRM |
+
+Tool ghi (`deal_*`, `quote_*`, `contact_upsert`…) đi qua Approval Gate của goso: agent đề xuất, người duyệt ở `/api/approvals`.
+
+### 7.5 Chuyển từ GoClaw sang goso (và quay lui)
+
+Điều kiện tiên quyết: ZaloCRM đã ở bản `BRIDGE_VERSION 2` (`/api/internal/goclaw/media` phải trả 400/401, không 404 — §7.1 kiểm được bằng `scripts/zcrm-smoke.sh`).
+
+```bash
+# 1. dựng ảnh goso (từ repo goso)
+docker build -t goso-gateway:zcrm .
+
+# 2. dừng GoClaw — tên goclaw chỉ được có một chủ
+docker stop docker-global-secure-goclaw-1
+
+# 3. bật goso trong stack ZaloCRM, alias mạng = goclaw
+cd /path/to/zcrm-050
+GOSO_ADMIN_TOKEN=... docker compose -f docker-compose.yml \
+  -f /path/to/goso/compose.zcrm.yml up -d goso
+
+# 4. trỏ ZaloCRM sang goso rồi khởi động lại app
+#    .env: GOCLAW_BRIDGE_URL=http://goclaw:8080/api/channels/zalo-personal/bridge
+docker compose -p zalocrm up -d --no-deps app
+
+# 5. kiểm
+ZCRM_URL=http://127.0.0.1:13080 BRIDGE_ACCOUNT=<id> BRIDGE_SECRET=<hex> \
+  ./scripts/zcrm-smoke.sh
+```
+
+Quay lui: `docker compose -p zalocrm stop goso`, bật lại GoClaw, trả `GOCLAW_BRIDGE_URL` về `http://goclaw:18790/zcrm/events`, `docker compose -p zalocrm up -d --no-deps app`.
+
+| Bước | Sai thì thấy gì |
+|---|---|
+| alias mạng sai | ZaloCRM log `disabled: GOCLAW_BRIDGE_URL must be https, http://goclaw, or http://host.docker.internal` → tin khách **không** sang goso |
+| chìa lệch | goso trả 401, ZaloCRM retry 5 lần rồi bỏ; `scripts/zcrm-smoke.sh` báo A1 |
+| kênh chưa bật/chưa gắn agent | goso trả 503; ZaloCRM giữ tin và gửi lại |
+| `crm_base_url` sai | agent trả lời nhưng không tới khách: log goso `zcrm reply refused` |

@@ -1,0 +1,59 @@
+# compose.zcrm.yml — chạy goso như peer của stack ZaloCRM (SPEC 188).
+#
+# Mục đích: cho ZaloCRM gọi được goso bằng đúng cái hostname nó chấp nhận
+# (`http://goclaw`), trên cùng mạng compose, không mở cổng ra ngoài.
+#
+# Cách dùng (đứng ở gốc cây deploy ZaloCRM, ví dụ zcrm-050/):
+#
+#   # 1. dựng ảnh goso từ repo goso
+#   (cd /path/to/goso && docker build -t goso-gateway:zcrm .)
+#
+#   # 2. DỪNG GoClaw trước — tên `goclaw` chỉ được có một chủ
+#   docker stop docker-global-secure-goclaw-1
+#
+#   # 3. bật goso trong stack ZaloCRM
+#   GOSO_ADMIN_TOKEN=... docker compose -f docker-compose.yml -f /path/to/goso/compose.zcrm.yml \
+#     up -d goso
+#
+#   # 4. trỏ ZaloCRM sang goso rồi khởi động lại app
+#   #    .env: GOCLAW_BRIDGE_URL=http://goclaw:8080/api/channels/zalo-personal/bridge
+#   docker compose -p zalocrm up -d --no-deps app
+#
+# Quay lui: `docker compose ... stop goso`, bật lại GoClaw, trả `GOCLAW_BRIDGE_URL`
+# về `http://goclaw:18790/zcrm/events`.
+#
+# Nếu KHÔNG muốn đụng GoClaw: bỏ service này, chạy goso trên host và đặt
+# GOCLAW_BRIDGE_URL=http://host.docker.internal:8080/api/channels/zalo-personal/bridge
+# (ZaloCRM chấp nhận host.docker.internal; xem SPEC 188 §4.1).
+
+name: zalocrm
+
+services:
+  goso:
+    image: ${GOSO_IMAGE:-goso-gateway:zcrm}
+    container_name: goso
+    restart: unless-stopped
+    environment:
+      GOSO_PORT: "8080"
+      GOSO_HOST: 0.0.0.0
+      GOSO_DB_PATH: /data/goso.db
+      GOSO_ENV: production
+      GOSO_PUBLIC_URL: ${GOSO_PUBLIC_URL:-http://goclaw:8080}
+      GOSO_ADMIN_TOKEN: ${GOSO_ADMIN_TOKEN:?set GOSO_ADMIN_TOKEN}
+      GOSO_MASTER_KEY: ${GOSO_MASTER_KEY:-}
+      GOSO_DATABASE_URL: ${GOSO_DATABASE_URL:-}
+    volumes:
+      - goso_data:/data
+    networks:
+      default:
+        # ZaloCRM's allowlist only accepts https, "goclaw", or host.docker.internal.
+        aliases:
+          - goclaw
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  goso_data:

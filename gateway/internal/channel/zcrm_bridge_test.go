@@ -27,20 +27,30 @@ type fakeCRM struct {
 	secret string
 	status int
 
-	mu      sync.Mutex
-	replies []map[string]any
-	badSig  int
+	// The archived-media endpoint mirrors ZaloCRM: it serves the copy it stores,
+	// addressed by conversation and message, and never a URL from the message.
+	mediaStatus int
+	mediaPNG    []byte
+
+	mu         sync.Mutex
+	replies    []map[string]any
+	mediaCalls []map[string]any
+	badSig     int
 }
 
 func newFakeCRM(t *testing.T, secret string) *fakeCRM {
 	t.Helper()
-	f := &fakeCRM{secret: secret, status: http.StatusOK}
+	f := &fakeCRM{secret: secret, status: http.StatusOK, mediaStatus: http.StatusOK}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		if r.URL.Path != zcrmReplyPath && r.URL.Path != zcrmMediaPath {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		if r.URL.Path != zcrmReplyPath || r.Header.Get("Content-Type") != zcrmContentType {
-			w.WriteHeader(http.StatusNotFound)
+		if r.Header.Get("Content-Type") != zcrmContentType {
+			w.WriteHeader(http.StatusUnsupportedMediaType)
 			return
 		}
 		want := ZCRMSign(f.secret, r.Header.Get(zcrmTimestampHeader), r.Header.Get(zcrmNonceHeader), body)
@@ -51,6 +61,16 @@ func newFakeCRM(t *testing.T, secret string) *fakeCRM {
 		}
 		var m map[string]any
 		_ = json.Unmarshal(body, &m)
+		if r.URL.Path == zcrmMediaPath {
+			f.mediaCalls = append(f.mediaCalls, m)
+			if f.mediaStatus != http.StatusOK {
+				w.WriteHeader(f.mediaStatus)
+				return
+			}
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write(f.mediaPNG)
+			return
+		}
 		f.replies = append(f.replies, m)
 		w.WriteHeader(f.status)
 	}))
@@ -64,6 +84,12 @@ func (f *fakeCRM) got() ([]map[string]any, int) {
 	return append([]map[string]any(nil), f.replies...), f.badSig
 }
 
+func (f *fakeCRM) gotMedia() []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]map[string]any(nil), f.mediaCalls...)
+}
+
 type failingLLM struct{}
 
 func (failingLLM) Name() string { return "failing" }
@@ -72,11 +98,12 @@ func (failingLLM) Chat(context.Context, []llm.Message) (string, error) {
 }
 
 type bridgeFixture struct {
-	st     store.StoreIface
-	bridge *ZCRMBridge
-	crm    *fakeCRM
-	now    time.Time
-	agentA *store.Agent
+	st      store.StoreIface
+	bridge  *ZCRMBridge
+	crm     *fakeCRM
+	now     time.Time
+	agentA  *store.Agent
+	rebuild func() *ZCRMBridge // simulates a restart over the same store
 }
 
 const (

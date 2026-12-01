@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
 // zcrmIdentity is GoClaw's identity of a bridged Zalo message. The chat is
@@ -34,18 +37,44 @@ func (b *ZCRMBridge) rememberLease(name, conv string, lease *int64) {
 		return
 	}
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	if b.leases == nil {
 		b.leases = map[string]int64{}
 	}
 	b.leases[leaseKey(name, conv)] = *lease
+	b.mu.Unlock()
+	// Store it too: a restart must not lose the right to answer a conversation
+	// ZaloCRM already handed over.
+	if x := store.ChannelBridge(b.Store); x != nil {
+		if err := x.PutChannelLease(name, conv, *lease); err != nil {
+			log.Printf("goso channel %s: zcrm lease store: %v", name, err)
+		}
+	}
 }
 
 func (b *ZCRMBridge) lease(name, conv string) (int64, bool) {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	v, ok := b.leases[leaseKey(name, conv)]
-	return v, ok
+	b.mu.Unlock()
+	if ok {
+		return v, true
+	}
+	if x := store.ChannelBridge(b.Store); x != nil {
+		stored, found, err := x.GetChannelLease(name, conv)
+		if err != nil {
+			log.Printf("goso channel %s: zcrm lease read: %v", name, err)
+			return 0, false
+		}
+		if found {
+			b.mu.Lock()
+			if b.leases == nil {
+				b.leases = map[string]int64{}
+			}
+			b.leases[leaseKey(name, conv)] = stored
+			b.mu.Unlock()
+			return stored, true
+		}
+	}
+	return 0, false
 }
 
 // errNoLease means ZaloCRM has not handed this conversation to the agent

@@ -3,7 +3,7 @@
 
 Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent đọc bảng này đầu phiên để biết repo đang có gì và tới đâu.
 
-- **Cập nhật:** `2026-11-27 14:06 UTC+7` · **`main`:** [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3)
+- **Cập nhật:** `2026-12-01 14:05 UTC+7` · **`main`:** [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3)
 - **Nguồn dữ liệu duy nhất:** [`kanban/data.json`](data.json)
 - **Bản web** (lọc owner/stream, điểm nghẽn, sáng/tối): mở [`kanban/web/index.html`](web/index.html) — mở thẳng tệp cũng chạy (dữ liệu nhúng trong `web/data.js`).
 - **Bản chi tiết theo cột:** [`kanban/chi-tiet.md`](chi-tiet.md)
@@ -16,7 +16,7 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 | --- | --- | --- | --- | --- |
 | [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3) | `51` | `4` | `1/4` | **In Review 4/4** |
 
-> **Điểm nghẽn số 1:** 4 PR đứng ở review từ đầu tháng 11, chạm WIP 4; #38 xung đột với main.
+> **Điểm nghẽn số 1:** In Review 4/4 (chạm WIP): 4 PR cũ đứng từ đầu tháng 11; #38 xung đột với main.
 
 ## Luồng Kanban
 
@@ -25,7 +25,7 @@ flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
   DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n37 thẻ"]
+  REVIEW --> DONE["Done\n38 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -43,7 +43,7 @@ flowchart LR
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>37</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>38</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -102,6 +102,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/165">#165</a></strong> · SPEC T8.2 / SPEC 187<br>feat(store): backfill, timestamptz shadow and FK indexes (T8.2)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t8.2-backfill-timestamps</code></sub><br><sub>➡️ Gộp khi CI xanh; T9.1 ops/scale</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/169">#169</a></strong> · SPEC T9.1 / SPEC 187<br>feat(ops): advisory leases for replicas + readiness drain (T9.1)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t9.1-replicas-lease</code></sub><br><sub>➡️ Gộp khi CI xanh; T9.2 rollout + parity</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/171">#171</a></strong> · SPEC T9.2 / SPEC 187<br>feat(ops): parity tool in image + 7d rollout report (T9.2)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t9.2-rollout-parity</code></sub><br><sub>➡️ Gộp khi CI xanh; re-run parity sau 7 ngày + import GoClaw</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/172">#172</a></strong> · SPEC SPEC 188<br>feat(zcrm): cầu ZaloCRM v2 — chống trùng, media qua kho CRM, lease bền, smoke + MCP (SPEC 188)<br><sub>admatrixmdp · đã gộp (squash) — cầu ZaloCRM v2 + handshake MCP · MERGEABLE · <code>feat/188-zcrm-bridge-v2</code></sub></p>
 </td>
 </tr>
 </tbody>
