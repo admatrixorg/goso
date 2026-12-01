@@ -251,6 +251,16 @@ curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$GOSO_URL/api/channels/zalo-p
 
 Sidecar MCP của ZaloCRM (cổng 3200, `/mcp`) là đường agent đọc/ghi CRM. Chìa là **credential Service API của CRM** (`zcrm_sk_<12>.<43>`), mỗi tenant một chìa — không dùng chung.
 
+**Địa chỉ MCP — ba cách, chọn theo nơi goso chạy:**
+
+| goso chạy ở đâu | `MCP_URL` | Ghi chú |
+|---|---|---|
+| Cùng máy với ZaloCRM (OrbStack/Docker host) | `http://127.0.0.1:3200/mcp` | Sidecar chỉ bind loopback |
+| Cùng mạng compose | `http://zalocrm-mcp:3200/mcp` | Phải join mạng của stack `zalocrm` |
+| **Máy khác (VPS 2)** | `https://zcrm-mcp.admatrix.vn/mcp` | Tunnel Cloudflare đã có sẵn (→ 127.0.0.1:3200); đã kiểm: 401 khi không chìa, 15 tool khi có chìa |
+
+Không bắt buộc cùng mạng — chỉ cần goso **gọi được** `MCP_URL`.
+
 ```bash
 GOSO_URL=http://127.0.0.1:8080 GOSO_ADMIN_TOKEN=... \
 AGENT_ID=<agents.id> MCP_URL=http://zalocrm-mcp:3200/mcp MCP_TOKEN=zcrm_sk_... \
@@ -262,7 +272,7 @@ Script làm ba việc, chạy lại không nhân đôi: tạo connector `zalocrm
 | Hiện tượng | Nghĩa | Việc làm |
 |---|---|---|
 | tạo connector 400 `master key required` | goso chưa có `GOSO_MASTER_KEY` | đặt biến rồi tạo lại (chìa được mã hoá khi lưu) |
-| `/test` 502/503 | MCP không tới được từ goso | kiểm chung mạng compose: `curl -sS -o /dev/null -w '%{http_code}' -X POST $MCP_URL -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data '{}'` → 401 là sống |
+| `/test` 502/503 | MCP không tới được từ goso | gọi thử từ chính máy goso: `curl -sS -o /dev/null -w '%{http_code}' -X POST $MCP_URL -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data '{}'` → 401 (thiếu chìa) là **sống**; 000/502 là sai địa chỉ, tunnel hoặc mạng |
 | `/test` 401 | chìa hết hạn/thu hồi | phát chìa mới trong CRM, chạy lại script |
 | `/test` trả `200` nhưng `ok:false` + `Server not initialized` | goso bản cũ gọi `tools/list` mà không mở phiên MCP | nâng goso lên bản có handshake `initialize` + `Mcp-Session-Id` (SPEC 188 §4.4 C1) |
 | tool thiếu (`contact_search` không có) | scope của chìa hẹp | cấp lại chìa có scope đọc CRM |

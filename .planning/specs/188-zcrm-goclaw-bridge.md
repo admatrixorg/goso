@@ -138,6 +138,7 @@ Ghi chú: goso hiện coi **mọi 4xx là cuối** (đúng cho các mã trên), 
 | goso | `PUT /api/channels/{name}/secrets` | `{"bridge_secret":"<64 hex>"}` | Cùng chìa với org CRM |
 | goso | `ZCRMSelfAuth` | — | Đường bridge **bỏ qua admin token**, tự kiểm HMAC; chỉ đúng path + có header chữ ký |
 | Mạng | `zalocrm_default` | goclaw đã join | goso phải join cùng mạng để gọi `http://app:3000` và `http://zalocrm-mcp:3200/mcp` |
+| MCP | địa chỉ `MCP_URL` | `http://127.0.0.1:3200/mcp` (cùng máy) · `http://zalocrm-mcp:3200/mcp` (cùng mạng) · `https://zcrm-mcp.admatrix.vn/mcp` (tunnel Cloudflare, đã kiểm 15 tool) | Không bắt buộc cùng mạng — chỉ cần goso gọi được địa chỉ đó |
 | MCP | `ZCRM_MCP_INTERNAL_TOKEN` | 40 hex | Chỉ dùng cho `/internal/*` |
 | MCP | `GOCLAW_POSTGRES_DSN_RO` | role `zalocrm_mcp_ro` | **Trỏ vào Postgres GoClaw** — goso không có schema đó (xem T09) |
 
