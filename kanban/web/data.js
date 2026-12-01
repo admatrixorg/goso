@@ -7,9 +7,9 @@ window.KANBAN_DATA = {
     "main_commit": "50a470a",
     "main_url": "https://github.com/admatrixorg/goso/commit/50a470a3",
     "prs_merged": 51,
-    "prs_open": 5,
-    "updated_at": "2026-12-01 09:05 UTC+7",
-    "bottleneck_summary": "In Review vượt WIP: 5 PR chờ review (thêm #172 — cầu ZaloCRM v2); 4 PR cũ vẫn đứng từ đầu tháng 11.",
+    "prs_open": 4,
+    "updated_at": "2026-12-01 14:05 UTC+7",
+    "bottleneck_summary": "In Review 4/4 (chạm WIP): 4 PR cũ đứng từ đầu tháng 11; #38 xung đột với main.",
     "ledgers": {
       "Chuyển GoClaw → Goso": "[bảng admatrix-process](https://github.com/admatrixmdp/admatrix-process)",
       "Kho ý tưởng": "[`.planning/backlog.md`](../.planning/backlog.md)"
@@ -828,7 +828,7 @@ window.KANBAN_DATA = {
     {
       "id": "#172",
       "title": "feat(zcrm): cầu ZaloCRM v2 — chống trùng, media qua kho CRM, lease bền, smoke + MCP (SPEC 188)",
-      "column": "review",
+      "column": "done",
       "owner": "admatrixmdp",
       "url": "https://github.com/admatrixorg/goso/pull/172",
       "kind": "pr",
@@ -836,12 +836,12 @@ window.KANBAN_DATA = {
       "spec": "SPEC 188",
       "head": "feat/188-zcrm-bridge-v2",
       "mergeable": "MERGEABLE",
-      "status": "chờ review — hợp đồng bridge v2 + bảng kỹ thuật triển khai",
+      "status": "đã gộp (squash) — cầu ZaloCRM v2 + handshake MCP",
       "bottleneck": false,
       "group": null,
       "group_label": null,
-      "next_step": "Review SPEC 188 §4 (bảng kỹ thuật) rồi gộp",
-      "note": ""
+      "next_step": "",
+      "note": "CI verify xanh; SPEC 188 LOCKED; 10 commit trên nhánh"
     }
   ]
 };
