@@ -264,6 +264,7 @@ Script làm ba việc, chạy lại không nhân đôi: tạo connector `zalocrm
 | tạo connector 400 `master key required` | goso chưa có `GOSO_MASTER_KEY` | đặt biến rồi tạo lại (chìa được mã hoá khi lưu) |
 | `/test` 502/503 | MCP không tới được từ goso | kiểm chung mạng compose: `curl -sS -o /dev/null -w '%{http_code}' -X POST $MCP_URL -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data '{}'` → 401 là sống |
 | `/test` 401 | chìa hết hạn/thu hồi | phát chìa mới trong CRM, chạy lại script |
+| `/test` trả `200` nhưng `ok:false` + `Server not initialized` | goso bản cũ gọi `tools/list` mà không mở phiên MCP | nâng goso lên bản có handshake `initialize` + `Mcp-Session-Id` (SPEC 188 §4.4 C1) |
 | tool thiếu (`contact_search` không có) | scope của chìa hẹp | cấp lại chìa có scope đọc CRM |
 
 Tool ghi (`deal_*`, `quote_*`, `contact_upsert`…) đi qua Approval Gate của goso: agent đề xuất, người duyệt ở `/api/approvals`.

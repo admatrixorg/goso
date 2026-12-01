@@ -67,15 +67,20 @@ case "$(code_of "$resp")" in
 esac
 
 resp="$(api POST "/api/connectors/$NAME/test" '{}')"
-if [ "$(code_of "$resp")" = "200" ]; then
-  tools="$(body_of "$resp" | tr ',' '\n' | grep -c '"name"' || true)"
-  echo "PASS  MCP trả danh sách tool (khoảng $tools tool)"
-  if ! body_of "$resp" | grep -q contact_search; then
-    echo "WARN  không thấy contact_search — kiểm scope của chìa MCP" >&2
-  fi
+body="$(body_of "$resp")"
+if [ "$(code_of "$resp")" = "200" ] && printf '%s' "$body" | grep -q '"ok":true'; then
+  echo "PASS  MCP trả lời health check (tools/list thành công)"
 else
-  echo "FAIL  test connector: $(body_of "$resp" | cut -c1-300)" >&2
+  echo "FAIL  test connector: $body" >&2
   exit 1
+fi
+
+# /test chỉ trả health; danh sách tool agent thấy mới chứng minh được tên tool.
+resp="$(api GET "/api/agents/$AGENT_ID/tools" '')"
+if body_of "$resp" | grep -q contact_search; then
+  echo "PASS  agent thấy tool CRM (contact_search)"
+else
+  echo "WARN  chưa thấy contact_search trong tool của agent — kiểm scope của chìa MCP" >&2
 fi
 
 echo "== xong. Agent gọi tool qua: POST $GOSO_URL/api/tools/invoke {\"connector\":\"$NAME\",\"tool\":\"contact_search\",\"arguments\":{\"q\":\"...\"}}"

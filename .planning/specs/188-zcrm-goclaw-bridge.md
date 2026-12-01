@@ -116,7 +116,7 @@ Ghi chú: goso hiện coi **mọi 4xx là cuối** (đúng cho các mã trên), 
 
 | # | Thuộc tính | Giá trị |
 |---|---|---|
-| C1 | Transport | MCP **streamable-http**, path `/mcp`, cổng 3200 (`ZCRM_MCP_PORT`); container chỉ bind 127.0.0.1 |
+| C1 | Transport | MCP **streamable-http**, path `/mcp`, cổng 3200 (`ZCRM_MCP_PORT`); container chỉ bind 127.0.0.1. Server **có trạng thái**: gọi `initialize` → nhận `Mcp-Session-Id` → gửi `notifications/initialized` → mọi call sau phải kèm header đó, thiếu thì server trả `400 Bad Request: Server not initialized` |
 | C2 | Xác thực | `Authorization: Bearer zcrm_sk_<12 ký tự>.<43 ký tự>` — **credential Service API của CRM**, mỗi tenant một chìa (`ZCRM_SERVICE_TOKEN`+`ZCRM_AGENT_ID`+`ZCRM_MCP_INBOUND_TOKEN` = chế độ cũ, một chìa chung) |
 | C3 | CORS | `ZCRM_MCP_ALLOWED_ORIGINS` (mặc định `localhost,127.0.0.1,goclaw,zalocrm-mcp`); không Origin = cho qua |
 | C4 | Tool đọc | `contact_search`, `contact_get`, `appointment_list`, `conversation_list`, `messages_list`, `zalo_accounts_list`, `zalo_account_health`, `events_list`, `operation_get`, `product_search/product_get/pricebook_get`, `quotes_list`, `deals_list`, `contact_score_get`, `birthdays_due`, `metric_brief` |

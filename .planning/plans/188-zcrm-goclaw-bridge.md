@@ -71,3 +71,14 @@ T05 (docs hợp đồng) ── T06 (smoke + compose) ── T07 (lease bền + 
 | Restart | kill + dựng lại trên cùng DB, gửi lại cùng tin | vẫn `duplicate` ⇒ migration v10 + store chạy trong binary thật |
 
 > Lỗi do chạy thật bắt được: bản đầu của `zcrm-smoke.sh` ký bằng `$(cat body)` (command substitution cắt newline cuối) nên chữ ký lệch thân tin → A1 luôn 401. Đã sửa: ký trực tiếp trên tệp (`openssl dgst -hmac … -r <file>`).
+### Nối MCP thật (01/12, tài khoản master tenant)
+
+| Việc | Kết quả |
+|---|---|
+| Chìa @@zcrm_sk_…@@ (Cài đặt → Cá nhân → Tay của tôi) gọi thẳng sidecar | 15 tool, có @@contact_search@@, @@deals_list@@, @@message_send@@… |
+| @@scripts/zcrm-mcp-register.sh@@ vào goso dựng tại chỗ | tạo connector → gắn agent → @@/test ok:true@@ → agent thấy @@contact_search@@ |
+| Gọi tool qua goso: @@POST /api/tools/invoke@@ | @@status: ok@@, 66 ms, 2 liên hệ thật từ CRM |
+
+> **Hai lỗi do chạy thật bắt được:**
+> 1. goso gọi @@tools/list@@ mà không mở phiên MCP ⇒ sidecar trả @@400 Server not initialized@@. Đã sửa: @@initialize@@ → lưu @@Mcp-Session-Id@@ → @@notifications/initialized@@ → gửi kèm header; hết phiên (404) thì mở phiên mới và thử lại một lần.
+> 2. @@zcrm-mcp-register.sh@@ coi HTTP 200 là thành công, nhưng @@/test@@ trả 200 kèm @@ok:false@@. Đã sửa: bắt buộc @@ok:true@@ rồi kiểm tên tool qua @@GET /api/agents/{id}/tools@@.
