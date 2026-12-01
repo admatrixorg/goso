@@ -141,20 +141,20 @@ Ghi chú: goso hiện coi **mọi 4xx là cuối** (đúng cho các mã trên), 
 | MCP | `ZCRM_MCP_INTERNAL_TOKEN` | 40 hex | Chỉ dùng cho `/internal/*` |
 | MCP | `GOCLAW_POSTGRES_DSN_RO` | role `zalocrm_mcp_ro` | **Trỏ vào Postgres GoClaw** — goso không có schema đó (xem T09) |
 
-## 5. Gap goso → phải sửa (đây là phần "implement")
+## 5. Gap goso → đã xử lý
 
-| # | Gap | Ảnh hưởng | Mức | Ticket |
-|---|---|---|---|---|
-| G1 | Không dedupe theo `messageId`; `eventId` có hậu tố ngẫu nhiên nên cũng không dùng được | CRM retry → **khách nhận 2 câu trả lời** | P0 | T02 |
-| G2 | Media tải bằng URL trong `content`; không gọi `/api/internal/goclaw/media` | Mất ảnh/voice (kho CRM riêng tư), sai hợp đồng, rủi ro SSRF | P0 | T03 |
-| G3 | Không kiểm `data.channel` | Nếu CRM phát sự kiện kênh khác mà `account_id` trùng, goso trả lời sai kênh | P1 | T04 |
-| G4 | Không ghi log khi 400/413/415 từ CRM (bị coi là 4xx cuối) | Mất câu trả lời âm thầm | P1 | T02 |
-| G5 | Không chứng minh được hợp đồng bằng test golden | Sửa CRM/goso là lệch, không ai biết | P0 | T01 |
-| G6 | `docs/SETUP.md` thiếu version 2, media endpoint, dedupe, chìa org, ràng buộc hostname | Người triển khai dựng sai | P0 | T05 |
-| G7 | Không có checklist/script triển khai + smoke | Chuyển VPS 2 dễ mất kênh | P0 | T06 |
-| G8 | Chưa đăng ký `zalocrm-mcp` thành connector của goso | Agent mất toàn bộ tool CRM | P1 | T08 |
-| G9 | Lease chỉ trong RAM, mất khi restart | Tool `message` không gửi được tới khi khách nhắn lại | P2 | T07 |
-| G10 | `/context` không dùng; không nạp lịch sử khi session mới | Agent mất ngữ cảnh cũ khi CRM đổi máy/khách quay lại | P2 | T10 |
+| # | Gap | Ảnh hưởng | Mức | Ticket | Trạng thái |
+|---|---|---|---|---|---|
+| G1 | Không dedupe theo `messageId` | CRM retry → khách nhận 2 câu trả lời | P0 | T02 | **Đã sửa** — `(channel, accountId, messageId)`, bền trong `channel_seen_messages` |
+| G2 | Media tải bằng URL trong `content` | Mất ảnh/voice, rủi ro SSRF | P0 | T03 | **Đã sửa** — `/api/internal/goclaw/media` + fallback |
+| G3 | Không kiểm `data.channel` | Trả lời sai kênh | P1 | T04 | **Đã sửa** — ACK rồi bỏ |
+| G4 | 4xx ngoài 409 bị nuốt | Mất câu trả lời âm thầm | P1 | T02 | **Đã sửa** — log `zcrm reply refused` |
+| G5 | Không có test hợp đồng | Lệch contract không ai biết | P0 | T01 | **Đã sửa** — 7 test hợp đồng |
+| G6 | Docs thiếu v2/media/chìa org | Triển khai sai | P0 | T05 | **Đã sửa** — SETUP + RUNBOOK §7 |
+| G7 | Không có smoke/overlay | Chuyển VPS 2 dễ mất kênh | P0 | T06 | **Đã sửa** — `scripts/zcrm-smoke.sh`, `compose.zcrm.yml` |
+| G8 | Chưa đăng ký `zalocrm-mcp` | Agent mất tool CRM | P1 | T08 | **Có script** — `scripts/zcrm-mcp-register.sh` (cần chìa thật) |
+| G9 | Lease chỉ trong RAM | Tool `message` không gửi được sau restart | P2 | T07 | **Đã sửa** — bảng `channel_leases` |
+| G10 | Không nạp `/context` | Mất ngữ cảnh cũ | P2 | T10 | **Chốt không làm** — delta-only (decisions #21) |
 
 ## 6. Acceptance criteria — ĐÃ ĐẠT (2026-12-01)
 
