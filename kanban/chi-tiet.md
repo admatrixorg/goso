@@ -1,9 +1,9 @@
 <!-- Sinh bởi kanban/render.py từ kanban/data.json. Đừng sửa tay. -->
 # Kanban Board: goso
 
-- **Repo:** [admatrixorg/goso](https://github.com/admatrixorg/goso) · **Cập nhật:** `2026-11-27 14:06 UTC+7` · **`main`:** [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3)
-- **Tổng:** `51` PR gộp trong 7 ngày, `4` PR đang mở
-- **Điểm nghẽn số 1:** 4 PR đứng ở review từ đầu tháng 11, chạm WIP 4; #38 xung đột với main.
+- **Repo:** [admatrixorg/goso](https://github.com/admatrixorg/goso) · **Cập nhật:** `2026-12-01 09:05 UTC+7` · **`main`:** [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3)
+- **Tổng:** `51` PR gộp trong 7 ngày, `5` PR đang mở
+- **Điểm nghẽn số 1:** In Review vượt WIP: 5 PR chờ review (thêm #172 — cầu ZaloCRM v2); 4 PR cũ vẫn đứng từ đầu tháng 11.
 - **Nguồn dữ liệu:** [`data.json`](data.json) · **Bảng web:** [`web/index.html`](web/index.html)
 
 ## 1. 📋 To Do (`0`)
@@ -13,11 +13,12 @@
 - **[CHUYEN-GOSO](https://github.com/admatrixmdp/admatrix-process)** Chuyển dữ liệu GoClaw (Mac mini) sang Goso trên VPS 2 (bảng riêng ở admatrix-process) — *Owner: Lead* — ➡️ Xem tiến độ từng bước trên bảng admatrix-process; không chép thẻ sang đây
   - Issue #26 (tổng), #30 (kiểm VPS 2), #32 (nghiệm thu 9router, chờ anh Dat)
 
-## 3. 🔎 In Review (`4/4`)
+## 3. 🔎 In Review (`5/4 — vượt WIP`) — ĐIỂM NGHẼN
 - **[#38](https://github.com/admatrixorg/goso/pull/38)** docs: Memory v3 specs 153–169 (MQG-229) (SPEC MQG-229, `cursor/memory-v3-specs-153-169-ff9f`, `CONFLICTING`, xung đột với main, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Rebase lên main rồi gộp (chỉ tài liệu) ⚠️
 - **[#24](https://github.com/admatrixorg/goso/pull/24)** feat(bridge): score knowledge chunks with Jev before injection (`cursor/jev-knowledge-filter-f553`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Chạy test bridge rồi gộp hoặc đóng ⚠️
 - **[#23](https://github.com/admatrixorg/goso/pull/23)** fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss) (`fix/replycheck-customer-words`, đứng từ 02/11) — *Owner: admatrixmdp* — ➡️ Chạy test replycheck rồi gộp hoặc đóng ⚠️
 - **[#10](https://github.com/admatrixorg/goso/pull/10)** Trò chuyện: Project section above recent conversations (`cursor/chat-project-sidebar-a600`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Xem lại giao diện rồi gộp hoặc đóng ⚠️
+- **[#172](https://github.com/admatrixorg/goso/pull/172)** feat(zcrm): cầu ZaloCRM v2 — chống trùng, media qua kho CRM, lease bền, smoke + MCP (SPEC 188) (SPEC SPEC 188, `feat/188-zcrm-bridge-v2`, `MERGEABLE`, chờ review — hợp đồng bridge v2 + bảng kỹ thuật triển khai) — *Owner: admatrixmdp* — ➡️ Review SPEC 188 §4 (bảng kỹ thuật) rồi gộp
 
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
@@ -95,6 +96,7 @@
 | [#24](https://github.com/admatrixorg/goso/pull/24) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/jev-knowledge-filter-f553` | Có | Chạy test bridge rồi gộp hoặc đóng |
 | [#23](https://github.com/admatrixorg/goso/pull/23) | In Review | admatrixmdp | Sửa lỗi | đứng từ 02/11 |  | `fix/replycheck-customer-words` | Có | Chạy test replycheck rồi gộp hoặc đóng |
 | [#10](https://github.com/admatrixorg/goso/pull/10) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/chat-project-sidebar-a600` | Có | Xem lại giao diện rồi gộp hoặc đóng |
+| [#172](https://github.com/admatrixorg/goso/pull/172) | In Review | admatrixmdp | Tính năng | chờ review — hợp đồng bridge v2 + bảng kỹ thuật triển khai | MERGEABLE | `feat/188-zcrm-bridge-v2` |  | Review SPEC 188 §4 (bảng kỹ thuật) rồi gộp |
 | [#140](https://github.com/admatrixorg/goso/pull/140) | Done | Lead | Tài liệu / spec | gộp 27/11 |  | `docs/bang-viec-kanban` |  |  |
 | [#139](https://github.com/admatrixorg/goso/pull/139) | Done | admatrixmdp | Tính năng | gộp 2026-11-26 |  | `feat/system-key-read-users` |  |  |
 | [#137](https://github.com/admatrixorg/goso/pull/137) | Done | admatrixmdp | Sửa lỗi | gộp 2026-11-26 |  | `fix/channel-list-tenant-scope` |  |  |
