@@ -57,3 +57,7 @@ T05 (docs hợp đồng) ── T06 (smoke + compose) ── T07 (lease bền + 
 | T04 | `go test ... -run TestZCRMChannelOtherThanZaloIsIgnored` | xanh: ACK 200, 0 session, 0 câu trả lời |
 | T05 | `docs/SETUP.md` (dòng "ZaloCRM bridge"), `docs/RUNBOOK.md` §7 | bảng mã 202/401/409/412/503 + lệnh `curl`/`openssl` kiểm từng bước |
 | chung | `gofmt -l gateway` rỗng · `go vet ./gateway/...` rỗng · `go test ./gateway/internal/channel` | xanh |
+| T06 (chạy thật) | `ZCRM_URL=http://127.0.0.1:13080 ./scripts/zcrm-smoke.sh` trên ZaloCRM OrbStack | 2 PASS: B1 reply 401, B2 media 401 ⇒ endpoint v2 sống, content-type/version đúng |
+| T06 (MCP sống) | `curl -X POST 127.0.0.1:3200/mcp` | 401 không chìa / 401 chìa sai ⇒ sidecar sống và có cổng xác thực |
+| T07 | `go test ./gateway/internal/store -run ChannelBridge` + `TestZCRMStateSurvivesRestart` | lease + dedupe sống qua restart (SQLite thật) |
+| T08 | `./scripts/zcrm-mcp-register.sh --dry-run` | in đúng 3 bước: tạo connector → gắn agent → test tools/list |

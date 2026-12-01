@@ -121,8 +121,9 @@ type ZCRMBridge struct {
 
 	mu     sync.Mutex
 	nonces map[string]time.Time
-	// seenMsgs remembers customer messages already answered, keyed by account
-	// and message id, so a retried delivery is not answered twice.
+	// seenMsgs remembers customer messages already answered, keyed by channel,
+	// account and message id, so a retried delivery is not answered twice. It is
+	// only used when the store has no durable record (in-memory stores, tests).
 	seenMsgs map[string]time.Time
 	// leases is the latest agent lease per channel and conversation.
 	leases map[string]int64
@@ -182,9 +183,6 @@ func (b *ZCRMBridge) seen(nonce string, now time.Time) bool {
 	return false
 }
 
-// writeBridgeAccepted tells ZaloCRM the event was handled. duplicate marks a
-// retried delivery that was already answered: ZaloCRM only reads the status, so
-// either way the message is acknowledged and dropped from its queue.
 // seenMessage reports whether this customer message was already answered.
 // ZaloCRM's eventId carries a random suffix per attempt, so it cannot be the
 // dedupe key; accountId + messageId is stable across retries.
@@ -227,6 +225,9 @@ func (b *ZCRMBridge) seenMessage(channel, accountID, messageID string, now time.
 	return false
 }
 
+// writeBridgeAccepted tells ZaloCRM the event was handled. duplicate marks a
+// retried delivery that was already answered: ZaloCRM only reads the status, so
+// either way the message is acknowledged and dropped from its queue.
 func writeBridgeAccepted(w http.ResponseWriter, duplicate bool) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
