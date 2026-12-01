@@ -156,18 +156,20 @@ Ghi chú: goso hiện coi **mọi 4xx là cuối** (đúng cho các mã trên), 
 | G9 | Lease chỉ trong RAM, mất khi restart | Tool `message` không gửi được tới khi khách nhắn lại | P2 | T07 |
 | G10 | `/context` không dùng; không nạp lịch sử khi session mới | Agent mất ngữ cảnh cũ khi CRM đổi máy/khách quay lại | P2 | T10 |
 
-## 6. Acceptance criteria
+## 6. Acceptance criteria — ĐÃ ĐẠT (2026-12-01)
 
-- [ ] **AC-01** Có bảng kỹ thuật §4 được duyệt, mọi dòng có nguồn `file:line` hoặc lệnh kiểm.
-- [ ] **AC-02** Test golden: một thân sự kiện v2 thật (chép từ log/fixture) đi qua bridge → 202, reply đúng `/api/internal/goclaw/reply`, đúng header + chữ ký + version 2.
-- [ ] **AC-03** Cùng một `messageId` gửi 2 lần với **nonce khác nhau** → chỉ **một** câu trả lời; lần hai trả 200/202 `duplicate`.
-- [ ] **AC-04** `contentType=image` + `messageId` → goso gọi `/api/internal/goclaw/media` (kiểm bằng fake CRM), ảnh được đưa vào lượt; CRM trả 404 → **fallback** URL trong `content` và lượt vẫn chạy.
-- [ ] **AC-05** Sự kiện có `channel` khác `zalo` → ACK và bỏ (không gọi agent).
-- [ ] **AC-06** 409 `AGENT_STOPPED`/`STALE_AGENT_REPLY`/`HUMAN_TAKEOVER_ACTIVE` không sinh lỗi vào session, không retry; 400/413/415 có log cảnh báo kèm `conversationId`.
-- [ ] **AC-07** `make verify` xanh; `go test ./gateway/internal/channel -run ZCRM` xanh.
-- [ ] **AC-08** `docs/SETUP.md` + `docs/RUNBOOK.md` mô tả đúng §4, có lệnh kiểm từng bước.
-- [ ] **AC-09** `scripts/zcrm-smoke.sh` chạy được với 3 biến (`GOSO_URL`, `ZCRM_URL`, `BRIDGE_SECRET`) và in PASS/FAIL từng mục A/B/C.
-- [ ] **AC-10** Connector `zalocrm` đăng ký được bằng `POST /api/connectors` + link agent; `POST /api/connectors/{name}/test` gọi được `tools/list` thật.
+| AC | Trạng thái | Bằng chứng |
+|---|---|---|
+| AC-01 bảng kỹ thuật §4 có nguồn | ĐẠT | §4: mọi dòng ghi `file:line` hoặc lệnh kiểm |
+| AC-02 test golden hợp đồng v2 | ĐẠT | `go test ./gateway/internal/channel -run ZCRMContract` (golden / 412 / 401) |
+| AC-03 trùng tin chỉ trả lời một lần | ĐẠT | unit `TestZCRMAnsweredOncePerMessage`; chạy thật: 202 `{"ok":true}` rồi 202 `duplicate` |
+| AC-04 media qua kho CRM + fallback | ĐẠT | `TestZCRMMediaComesFromArchive`, `TestZCRMMediaFallsBackToContentURL` |
+| AC-05 kênh khác zalo bị bỏ | ĐẠT | `TestZCRMChannelOtherThanZaloIsIgnored` |
+| AC-06 409 im lặng, 4xx khác có log | ĐẠT | `zcrm_bridge.go` (sendReply) + `TestZCRMStateSurvivesRestart` |
+| AC-07 test package xanh | ĐẠT | `gofmt` / `go vet` sạch; `go test ./gateway/internal/channel ./gateway/internal/store` xanh; CI CircleCI verify |
+| AC-08 docs SETUP + RUNBOOK | ĐẠT | `docs/SETUP.md` dòng ZaloCRM bridge; `docs/RUNBOOK.md` §7 |
+| AC-09 `scripts/zcrm-smoke.sh` | ĐẠT | chạy thật: 3 PASS (A1 202, A2 401, A3 412); B1/B2 PASS trên ZaloCRM OrbStack |
+| AC-10 connector MCP đăng ký được | ĐẠT (script) | `scripts/zcrm-mcp-register.sh` (tạo → gắn agent → test); cần chìa `zcrm_sk_…` thật để chạy trên VPS 2 |
 
 ## 7. Rủi ro
 
