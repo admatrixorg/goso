@@ -119,9 +119,9 @@ type fixture struct {
 func newFixture(t *testing.T, responders map[string]string) *fixture {
 	t.Helper()
 	const (
-		orgKey = "org-secret-0123456789abcdef0123456789abcdef"
-		keyA   = "brain-a-secret-0123456789abcdef0123456789"
-		keyB   = "brain-b-secret-0123456789abcdef0123456789"
+		orgKey = "hub-test-org-key"
+		keyA   = "hub-test-brain-a"
+		keyB   = "hub-test-brain-b"
 	)
 	f := &fixture{orgKey: orgKey, a: newBrain(t, "a", keyA), b: newBrain(t, "b", keyB), crm: newCRM(t, orgKey)}
 	cfg := Config{
@@ -263,7 +263,7 @@ func (f *fixture) postBrain(t *testing.T, path, secret string, body []byte) *htt
 func TestHubReplyIsResignedWithTheOrgKey(t *testing.T) {
 	f := newFixture(t, nil)
 	body := []byte(`{"conversationId":"conv-1","content":"dạ em chào anh","idempotencyKey":"goso:m-1","agentLease":3}`)
-	w := f.postBrain(t, PathReply, "brain-b-secret-0123456789abcdef0123456789", body)
+	w := f.postBrain(t, PathReply, "hub-test-brain-b", body)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status %d body %s", w.Code, w.Body.String())
 	}
@@ -309,7 +309,7 @@ func TestHubMediaPassesBytes(t *testing.T) {
 	f.hub = hub
 
 	body := []byte(`{"conversationId":"conv-1","messageId":"m-1"}`)
-	w := f.postBrain(t, PathMedia, "brain-a-secret-0123456789abcdef0123456789", body)
+	w := f.postBrain(t, PathMedia, "hub-test-brain-a", body)
 	if w.Code != http.StatusOK || w.Body.Len() != 4 || w.Body.Bytes()[1] != 'P' {
 		t.Fatalf("media passthrough status=%d len=%d", w.Code, w.Body.Len())
 	}
