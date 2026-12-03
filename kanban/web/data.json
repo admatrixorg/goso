@@ -6,9 +6,9 @@
     "main_commit": "50a470a",
     "main_url": "https://github.com/admatrixorg/goso/commit/50a470a3",
     "prs_merged": 51,
-    "prs_open": 4,
-    "updated_at": "2026-12-01 14:05 UTC+7",
-    "bottleneck_summary": "In Review 4/4 (chạm WIP): 4 PR cũ đứng từ đầu tháng 11; #38 xung đột với main.",
+    "prs_open": 5,
+    "updated_at": "2026-12-03 15:50 UTC+7",
+    "bottleneck_summary": "In Review 5/4 (vượt WIP): #173 hub mới, cộng 4 PR cũ đứng từ đầu tháng 11; #38 xung đột với main.",
     "ledgers": {
       "Chuyển GoClaw → Goso": "[bảng admatrix-process](https://github.com/admatrixmdp/admatrix-process)",
       "Kho ý tưởng": "[`.planning/backlog.md`](../.planning/backlog.md)"
@@ -841,6 +841,24 @@
       "group_label": null,
       "next_step": "",
       "note": "CI verify xanh; SPEC 188 LOCKED; 10 commit trên nhánh"
+    },
+    {
+      "id": "#173",
+      "title": "feat(zcrm-hub): fan-out nhiều brain — mở rộng thay vì thay thế GoClaw (SPEC 189)",
+      "column": "review",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/173",
+      "kind": "pr",
+      "stream": "tinh-nang",
+      "spec": "SPEC 189",
+      "head": "feat/189-zcrm-hub",
+      "mergeable": "MERGEABLE",
+      "status": "chờ review — hub fan-out: một responder, còn lại quan sát",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Review SPEC 189 §2 (hợp đồng) rồi gộp; T07 = đưa lên VPS 2",
+      "note": "8 test xanh; đỏ→xanh đã kiểm cho nhánh observer"
     }
   ]
 }
