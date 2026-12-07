@@ -24,6 +24,7 @@ type result struct {
 	UsageRollups  int            `json:"usage_rollups"`
 	TimelineRows  int            `json:"timeline_rows_enriched"`
 	SkillVersions int            `json:"skill_versions_seeded"`
+	ChannelInsts  int            `json:"channel_instances_synced"`
 	Counts        map[string]int `json:"counts"`
 }
 
@@ -34,6 +35,7 @@ func main() {
 	rollups := flag.Bool("usage-rollups", true, "aggregate usage_events into usage_event_rollups")
 	timeline := flag.Bool("timeline", true, "enrich run_timeline_items tool_name/status from detail JSON")
 	skillVersions := flag.Bool("skill-versions", true, "seed version 1 for skills that have no history")
+	instances := flag.Bool("channel-instances", true, "materialise channel_instances from channel_config rows")
 	verify := flag.Bool("verify", true, "print P0 table counts")
 	flag.Parse()
 	if strings.TrimSpace(*dsn) == "" {
@@ -102,6 +104,18 @@ func main() {
 		rep.SkillVersions = n
 		if err := sq.RecordDataMigration("backfill-skill-versions"); err != nil {
 			fmt.Fprintln(os.Stderr, "record skill versions:", err)
+			os.Exit(2)
+		}
+	}
+	if *instances && !*dry {
+		n, err := sq.SyncChannelInstances()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "channel instances:", err)
+			os.Exit(2)
+		}
+		rep.ChannelInsts = n
+		if err := sq.RecordDataMigration("backfill-channel-instances"); err != nil {
+			fmt.Fprintln(os.Stderr, "record channel instances:", err)
 			os.Exit(2)
 		}
 	}

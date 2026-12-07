@@ -10,20 +10,20 @@
 | Ticket | Trạng thái | Bằng chứng |
 |---|---|---|
 | T01 | Todo | Hub code đã gộp `87b8448` (SPEC 189); chưa lên VPS 2 |
-| T02 | Todo | `channel_instances` 0 dòng trên prod |
+| T02 | Done (chờ gộp #176) | Manager mirror + `SyncChannelInstances` + `goso-backfill -channel-instances`; 4 test xanh |
 | T03 | Todo | T4.4 SPEC 187 bị bỏ qua; `subagent_tasks` 0 dòng |
-| T04 | Todo | Timeline 700 dòng từ 05/12 có `item_type` rỗng |
+| T04 | Done | PR #175 squash `47535a9`; deploy VPS 2 `2e9db4d`; 39.946/39.946 timeline có `item_type`, parity 24h tool_calls 13 (QA `docs/qa/190-t04-telemetry-prod.md`) |
 | T05 | Todo | `vault_links` 390, `hook_executions` 2.500 |
 | T06 | Todo | CP image `3cc12b7-login` (20/11) |
 | T07 | Todo | Không có sidecar browser/MCP riêng |
 | T08 | Todo | MCP 39 so 61 |
-| T09 | Todo | `skill_versions` 0 |
+| T09 | Done (chờ gộp #178) | Append-only version + API list/body + backfill seed |
 | T10 | Todo | FK 7; 93 cột thời gian `text` |
 | T11 | Todo | 1 replica |
-| T12 | Todo | Compose tag `c40a8ab` so container `9ddf71b` |
+| T12 | Done (chờ gộp #177) | Dockerfile label + compose image tag + `scripts/deploy.sh` build/rollback |
 | T13 | Todo | Báo cáo T9.2 thiếu DSN GoClaw |
 
-**Frontier hiện tại:** T01, T02, T03, T04, T05, T06, T09, T12 (không bị chặn).
+**Frontier hiện tại:** T01, T03, T05, T06, T07, T08, T10, T11, T13 (không bị chặn). T02/T04/T09/T12 đã có PR.
 
 ## 2. Đồ thị ticket
 

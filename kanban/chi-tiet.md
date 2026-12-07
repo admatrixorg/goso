@@ -1,9 +1,9 @@
 <!-- Sinh bởi kanban/render.py từ kanban/data.json. Đừng sửa tay. -->
 # Kanban Board: goso
 
-- **Repo:** [admatrixorg/goso](https://github.com/admatrixorg/goso) · **Cập nhật:** `2026-12-07 13:30 UTC+7` · **`main`:** [`87b8448`](https://github.com/admatrixorg/goso/commit/87b8448)
-- **Tổng:** `52` PR gộp trong 7 ngày, `6` PR đang mở
-- **Điểm nghẽn số 1:** In Review 6 (WIP 4): #174 spec 190, #175 telemetry + 4 PR cũ từ tháng 11; #173 hub đã gộp.
+- **Repo:** [admatrixorg/goso](https://github.com/admatrixorg/goso) · **Cập nhật:** `2026-12-07 13:50 UTC+7` · **`main`:** [`47535a9`](https://github.com/admatrixorg/goso/commit/47535a9)
+- **Tổng:** `53` PR gộp trong 7 ngày, `5` PR đang mở
+- **Điểm nghẽn số 1:** In Review 4 (#176 channel, #177 deploy, #178 skill + #174 merged) + 4 PR cũ; #175 telemetry đã gộp.
 - **Nguồn dữ liệu:** [`data.json`](data.json) · **Bảng web:** [`web/index.html`](web/index.html)
 
 ## 1. 📋 To Do (`0`)
@@ -13,12 +13,16 @@
 - **[CHUYEN-GOSO](https://github.com/admatrixmdp/admatrix-process)** Chuyển dữ liệu GoClaw (Mac mini) sang Goso trên VPS 2 (bảng riêng ở admatrix-process) — *Owner: Lead* — ➡️ Xem tiến độ từng bước trên bảng admatrix-process; không chép thẻ sang đây
   - Issue #26 (tổng), #30 (kiểm VPS 2), #32 (nghiệm thu 9router, chờ anh Dat)
 
-## 3. 🔎 In Review (`6/4 — vượt WIP`) — ĐIỂM NGHẼN
+## 3. 🔎 In Review (`8/4 — vượt WIP`) — ĐIỂM NGHẼN
 - **[#38](https://github.com/admatrixorg/goso/pull/38)** docs: Memory v3 specs 153–169 (MQG-229) (SPEC MQG-229, `cursor/memory-v3-specs-153-169-ff9f`, `CONFLICTING`, xung đột với main, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Rebase lên main rồi gộp (chỉ tài liệu) ⚠️
 - **[#24](https://github.com/admatrixorg/goso/pull/24)** feat(bridge): score knowledge chunks with Jev before injection (`cursor/jev-knowledge-filter-f553`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Chạy test bridge rồi gộp hoặc đóng ⚠️
 - **[#23](https://github.com/admatrixorg/goso/pull/23)** fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss) (`fix/replycheck-customer-words`, đứng từ 02/11) — *Owner: admatrixmdp* — ➡️ Chạy test replycheck rồi gộp hoặc đóng ⚠️
-- **[#175](https://github.com/admatrixorg/goso/pull/175)** feat(telemetry): ghi đủ cột GoClaw cho run timeline (SPEC 190 T04) (SPEC SPEC 190 T04, `feat/190-telemetry-fidelity`, `UNKNOWN`, chờ CI — telemetry fidelity) — *Owner: Lead* — ➡️ CI xanh thì gộp; sau đó deploy và chạy goso-backfill -timeline trên prod
-  - Migration 11 + 5 test mới
+- **[#178](https://github.com/admatrixorg/goso/pull/178)** feat(skill): lưu lịch sử skill_versions mỗi lần ghi SKILL.md (SPEC 190 T09) (SPEC SPEC 190 T09, `feat/190-skill-versions`, `UNKNOWN`, chờ CI — skill history) — *Owner: Lead* — ➡️ CI xanh thì gộp; seed version 1 trên prod
+  - Append-only + API versions
+- **[#177](https://github.com/admatrixorg/goso/pull/177)** feat(deploy): image label = commit, deploy/rollback một lệnh (SPEC 190 T12) (SPEC SPEC 190 T12, `feat/190-deploy-provenance`, `UNKNOWN`, chờ CI — provenance) — *Owner: Lead* — ➡️ CI xanh thì gộp; deploy VPS 2 bằng scripts/deploy.sh
+  - Dockerfile label + compose image tag
+- **[#176](https://github.com/admatrixorg/goso/pull/176)** feat(channel): materialise channel_instances từ channel_config (SPEC 190 T02) (SPEC SPEC 190 T02, `feat/190-channel-instance`, `UNKNOWN`, chờ CI — instance thật cho 12 kênh) — *Owner: Lead* — ➡️ CI xanh thì gộp; chạy goso-backfill -channel-instances trên prod
+  - 2 test store + 2 test manager
 - **[#174](https://github.com/admatrixorg/goso/pull/174)** docs(190): intent, spec, plan cho hai lớp cuối — việc thật + hệ sinh thái (SPEC SPEC 190, `docs/190-final-layers`, `UNKNOWN`, chờ review — 13 ticket Lớp A + Lớp B) — *Owner: Lead* — ➡️ Review graph + seam rồi gộp để mở đường implement
   - Chỉ tài liệu
 - **[#10](https://github.com/admatrixorg/goso/pull/10)** Trò chuyện: Project section above recent conversations (`cursor/chat-project-sidebar-a600`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Xem lại giao diện rồi gộp hoặc đóng ⚠️
@@ -26,8 +30,10 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`39`)
-**Gộp trong 7 ngày (`14`):**
+## 5. ✅ Done (`40`)
+**Gộp trong 7 ngày (`15`):**
+- **[#175](https://github.com/admatrixorg/goso/pull/175)** feat(telemetry): ghi đủ cột GoClaw cho run timeline (SPEC 190 T04) (SPEC SPEC 190 T04, `feat/190-telemetry-fidelity`, `MERGED`, gộp 07/12 (47535a9)) — *Owner: Lead* — ➡️ Deploy + chạy goso-backfill -timeline trên VPS 2
+  - Migration 11 + 5 test mới
 - **[#140](https://github.com/admatrixorg/goso/pull/140)** docs: bảng việc kanban và AGENTS.md gọn trỏ agent đọc bảng (`docs/bang-viec-kanban`, gộp 27/11) — *Owner: Lead*
 - **[#139](https://github.com/admatrixorg/goso/pull/139)** feat(auth): cho khoá API cấp gateway chỉ đọc xem người dùng của một tenant (`feat/system-key-read-users`, gộp 2026-11-26) — *Owner: admatrixmdp*
 - **[#137](https://github.com/admatrixorg/goso/pull/137)** fix(channels): list only the request tenant channels (`fix/channel-list-tenant-scope`, gộp 2026-11-26) — *Owner: admatrixmdp*
@@ -104,9 +110,12 @@
 | [#38](https://github.com/admatrixorg/goso/pull/38) | In Review | admatrixmdp | Tài liệu / spec | xung đột với main, đứng từ 12/11 | CONFLICTING | `cursor/memory-v3-specs-153-169-ff9f` | Có | Rebase lên main rồi gộp (chỉ tài liệu) |
 | [#24](https://github.com/admatrixorg/goso/pull/24) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/jev-knowledge-filter-f553` | Có | Chạy test bridge rồi gộp hoặc đóng |
 | [#23](https://github.com/admatrixorg/goso/pull/23) | In Review | admatrixmdp | Sửa lỗi | đứng từ 02/11 |  | `fix/replycheck-customer-words` | Có | Chạy test replycheck rồi gộp hoặc đóng |
-| [#175](https://github.com/admatrixorg/goso/pull/175) | In Review | Lead | Tính năng | chờ CI — telemetry fidelity | UNKNOWN | `feat/190-telemetry-fidelity` |  | CI xanh thì gộp; sau đó deploy và chạy goso-backfill -timeline trên prod |
+| [#178](https://github.com/admatrixorg/goso/pull/178) | In Review | Lead | Tính năng | chờ CI — skill history | UNKNOWN | `feat/190-skill-versions` |  | CI xanh thì gộp; seed version 1 trên prod |
+| [#177](https://github.com/admatrixorg/goso/pull/177) | In Review | Lead | Vận hành / CI | chờ CI — provenance | UNKNOWN | `feat/190-deploy-provenance` |  | CI xanh thì gộp; deploy VPS 2 bằng scripts/deploy.sh |
+| [#176](https://github.com/admatrixorg/goso/pull/176) | In Review | Lead | Tính năng | chờ CI — instance thật cho 12 kênh | UNKNOWN | `feat/190-channel-instance` |  | CI xanh thì gộp; chạy goso-backfill -channel-instances trên prod |
 | [#174](https://github.com/admatrixorg/goso/pull/174) | In Review | Lead | Tài liệu / spec | chờ review — 13 ticket Lớp A + Lớp B | UNKNOWN | `docs/190-final-layers` |  | Review graph + seam rồi gộp để mở đường implement |
 | [#10](https://github.com/admatrixorg/goso/pull/10) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/chat-project-sidebar-a600` | Có | Xem lại giao diện rồi gộp hoặc đóng |
+| [#175](https://github.com/admatrixorg/goso/pull/175) | Done | Lead | Tính năng | gộp 07/12 (47535a9) | MERGED | `feat/190-telemetry-fidelity` |  | Deploy + chạy goso-backfill -timeline trên VPS 2 |
 | [#140](https://github.com/admatrixorg/goso/pull/140) | Done | Lead | Tài liệu / spec | gộp 27/11 |  | `docs/bang-viec-kanban` |  |  |
 | [#139](https://github.com/admatrixorg/goso/pull/139) | Done | admatrixmdp | Tính năng | gộp 2026-11-26 |  | `feat/system-key-read-users` |  |  |
 | [#137](https://github.com/admatrixorg/goso/pull/137) | Done | admatrixmdp | Sửa lỗi | gộp 2026-11-26 |  | `fix/channel-list-tenant-scope` |  |  |

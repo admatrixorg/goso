@@ -5,6 +5,7 @@ package channel
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/mqglobal/goso/gateway/internal/billing"
 	"github.com/mqglobal/goso/gateway/internal/llm"
@@ -100,6 +101,32 @@ func (m *Manager) StopAll() {
 	for _, t := range bots {
 		t.Stop()
 	}
+}
+
+// syncInstance mirrors one listener's state into the durable
+// channel_instances table. A bare catalog name has no tenant, so it is
+// skipped: an instance row is always tenant-scoped.
+func (m *Manager) syncInstance(name, status, lastErr string) {
+	st := m.store()
+	if st == nil {
+		return
+	}
+	q := store.ChannelQueue(st)
+	if q == nil {
+		return
+	}
+	tenant, catalog, inst, ok := ParseInstance(name)
+	if !ok {
+		return
+	}
+	in := store.ChannelInstance{
+		TenantID: tenant, Channel: catalog, Account: inst, Status: status,
+		LastSeenAt: time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	if cfg, err := st.GetChannelConfig(name); err == nil && cfg != nil {
+		in.Dest = cfg.AgentID
+	}
+	_ = q.EnsureChannelInstance(in)
 }
 
 func (m *Manager) store() store.StoreIface {
@@ -200,11 +227,13 @@ func (m *Manager) Reconcile() {
 		}
 	}
 	var stop []liveBot
+	var stopNames []string
 	var start []liveBot
 	m.mu.Lock()
 	for name, t := range m.bots {
 		if !want[name] {
 			stop = append(stop, t)
+			stopNames = append(stopNames, name)
 			delete(m.bots, name)
 			m.running[name] = false
 			m.failed[name] = false
@@ -220,8 +249,9 @@ func (m *Manager) Reconcile() {
 		start = append(start, t)
 	}
 	m.mu.Unlock()
-	for _, t := range stop {
+	for i, t := range stop {
 		t.Stop()
+		m.syncInstance(stopNames[i], "stopped", "")
 	}
 	for _, t := range start {
 		go t.Start(ctx, m)
@@ -270,31 +300,36 @@ func (m *Manager) ZaloBot(name string) *ZaloBot {
 	return z
 }
 
-// SetRunning marks health running (clears failed).
+// SetRunning marks health running (clears failed) and mirrors the state into
+// the durable channel_instances table, so the channels page and the queue see
+// one instance per running bot (SPEC 190 T02).
 func (m *Manager) SetRunning(name, transport string) {
 	if m == nil {
 		return
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.running[name] = true
 	m.failed[name] = false
 	m.lastErr[name] = ""
 	if transport != "" {
 		m.transport[name] = transport
 	}
+	m.mu.Unlock()
+	m.syncInstance(name, "running", "")
 }
 
-// SetFailed records a redacted public error.
+// SetFailed records a redacted public error and mirrors the state into the
+// durable channel_instances table.
 func (m *Manager) SetFailed(name, err string) {
 	if m == nil {
 		return
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.running[name] = false
 	m.failed[name] = true
 	m.lastErr[name] = redactErr(err)
+	m.mu.Unlock()
+	m.syncInstance(name, "failed", redactErr(err))
 }
 
 // Running reports an active listener.
