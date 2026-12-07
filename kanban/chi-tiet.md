@@ -1,9 +1,9 @@
 <!-- Sinh bởi kanban/render.py từ kanban/data.json. Đừng sửa tay. -->
 # Kanban Board: goso
 
-- **Repo:** [admatrixorg/goso](https://github.com/admatrixorg/goso) · **Cập nhật:** `2026-12-07 14:05 UTC+7` · **`main`:** [`c829301`](https://github.com/admatrixorg/goso/commit/c829301)
-- **Tổng:** `57` PR gộp trong 7 ngày, `4` PR đang mở
-- **Điểm nghẽn số 1:** In Review 4 — toàn PR cũ từ tháng 11 (#38/#24/#23/#10); 5 PR SPEC 190 đã gộp và deploy VPS 2.
+- **Repo:** [admatrixorg/goso](https://github.com/admatrixorg/goso) · **Cập nhật:** `2026-12-07 15:05 UTC+7` · **`main`:** [`602ec24`](https://github.com/admatrixorg/goso/commit/602ec24)
+- **Tổng:** `61` PR gộp trong 7 ngày, `5` PR đang mở
+- **Điểm nghẽn số 1:** In Review 1 (#187 T10 verify) + 4 PR cũ tháng 11; SPEC 190 đã gộp T02–T09, T11/T12/T13 tooling.
 - **Nguồn dữ liệu:** [`data.json`](data.json) · **Bảng web:** [`web/index.html`](web/index.html)
 
 ## 1. 📋 To Do (`0`)
@@ -13,10 +13,12 @@
 - **[CHUYEN-GOSO](https://github.com/admatrixmdp/admatrix-process)** Chuyển dữ liệu GoClaw (Mac mini) sang Goso trên VPS 2 (bảng riêng ở admatrix-process) — *Owner: Lead* — ➡️ Xem tiến độ từng bước trên bảng admatrix-process; không chép thẻ sang đây
   - Issue #26 (tổng), #30 (kiểm VPS 2), #32 (nghiệm thu 9router, chờ anh Dat)
 
-## 3. 🔎 In Review (`5/4 — vượt WIP`) — ĐIỂM NGHẼN
+## 3. 🔎 In Review (`6/4 — vượt WIP`) — ĐIỂM NGHẼN
 - **[#38](https://github.com/admatrixorg/goso/pull/38)** docs: Memory v3 specs 153–169 (MQG-229) (SPEC MQG-229, `cursor/memory-v3-specs-153-169-ff9f`, `CONFLICTING`, xung đột với main, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Rebase lên main rồi gộp (chỉ tài liệu) ⚠️
 - **[#24](https://github.com/admatrixorg/goso/pull/24)** feat(bridge): score knowledge chunks with Jev before injection (`cursor/jev-knowledge-filter-f553`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Chạy test bridge rồi gộp hoặc đóng ⚠️
 - **[#23](https://github.com/admatrixorg/goso/pull/23)** fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss) (`fix/replycheck-customer-words`, đứng từ 02/11) — *Owner: admatrixmdp* — ➡️ Chạy test replycheck rồi gộp hoặc đóng ⚠️
+- **[#187](https://github.com/admatrixorg/goso/pull/187)** feat(store): verify độ phủ timestamptz + FK 7→11 trên prod (SPEC 190 T10 giai đoạn 2) (SPEC SPEC 190 T10, `feat/190-timestamptz-verify`, `UNKNOWN`, chờ CI — verify timestamptz) — *Owner: Lead* — ➡️ CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts
+  - FK 7→11 đã áp prod
 - **[#174](https://github.com/admatrixorg/goso/pull/174)** docs(190): intent, spec, plan cho hai lớp cuối — việc thật + hệ sinh thái (SPEC SPEC 190, `docs/190-final-layers`, `UNKNOWN`, chờ review — 13 ticket Lớp A + Lớp B) — *Owner: Lead* — ➡️ Review graph + seam rồi gộp để mở đường implement
   - Chỉ tài liệu
 - **[#10](https://github.com/admatrixorg/goso/pull/10)** Trò chuyện: Project section above recent conversations (`cursor/chat-project-sidebar-a600`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Xem lại giao diện rồi gộp hoặc đóng ⚠️
@@ -110,6 +112,7 @@
 | [#38](https://github.com/admatrixorg/goso/pull/38) | In Review | admatrixmdp | Tài liệu / spec | xung đột với main, đứng từ 12/11 | CONFLICTING | `cursor/memory-v3-specs-153-169-ff9f` | Có | Rebase lên main rồi gộp (chỉ tài liệu) |
 | [#24](https://github.com/admatrixorg/goso/pull/24) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/jev-knowledge-filter-f553` | Có | Chạy test bridge rồi gộp hoặc đóng |
 | [#23](https://github.com/admatrixorg/goso/pull/23) | In Review | admatrixmdp | Sửa lỗi | đứng từ 02/11 |  | `fix/replycheck-customer-words` | Có | Chạy test replycheck rồi gộp hoặc đóng |
+| [#187](https://github.com/admatrixorg/goso/pull/187) | In Review | Lead | Vận hành / CI | chờ CI — verify timestamptz | UNKNOWN | `feat/190-timestamptz-verify` |  | CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts |
 | [#174](https://github.com/admatrixorg/goso/pull/174) | In Review | Lead | Tài liệu / spec | chờ review — 13 ticket Lớp A + Lớp B | UNKNOWN | `docs/190-final-layers` |  | Review graph + seam rồi gộp để mở đường implement |
 | [#10](https://github.com/admatrixorg/goso/pull/10) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/chat-project-sidebar-a600` | Có | Xem lại giao diện rồi gộp hoặc đóng |
 | [#178](https://github.com/admatrixorg/goso/pull/178) | Done | Lead | Tính năng | gộp 07/12 (cebcead) | MERGED | `feat/190-skill-versions` |  |  |

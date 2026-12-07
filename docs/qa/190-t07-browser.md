@@ -33,3 +33,21 @@ Cảnh báo `dbus` xuất hiện nhưng Chromium vẫn render và trả DOM.
 
 - Đây là Chromium headless chụp/đọc trang, không phải phiên Playwright/pinchtab có state.
 - Chưa bật trên prod trong đợt này để tránh tăng RAM đột ngột; image đã kiểm sẵn sàng.
+
+## Deploy prod (2026-12-07 15:00 ICT)
+
+Image `goso-full-gateway:602ec24-browser` (build `--build-arg WITH_BROWSER=1`),
+`mem_limit` nâng 512 MB → **1.5 GB** qua compose override. Replica B giữ image lean `602ec24`.
+
+```text
+$ docker ps --filter name=goso-full-gateway
+goso-full-gateway    goso-full-gateway:602ec24-browser  Up (healthy)
+$ docker exec goso-full-gateway /usr/bin/chromium --version
+Chromium 136.0.7103.113 Alpine Linux
+$ docker exec goso-full-gateway /usr/bin/chromium --headless --disable-gpu --no-sandbox --dump-dom https://example.com
+<title>Example Domain</title>   exit=0
+$ docker stats --no-stream goso-full-gateway
+mem=293.6MiB / 1.5GiB
+```
+
+Tool `browser` vẫn qua approval như thiết kế; runtime đã có binary và đủ RAM để chạy.
