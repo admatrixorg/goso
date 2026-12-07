@@ -19,6 +19,7 @@ services:
       dockerfile: Dockerfile
       args:
         GIT_COMMIT: ${GOSO_GIT_COMMIT:-unknown}
+        WITH_BROWSER: ${GOSO_WITH_BROWSER:-0}
     ports:
       - "8080:8080"
     volumes:
