@@ -46,3 +46,22 @@ docker exec goso-full-gateway goso-backfill -verify-ts
 Chưa drop cột `text`: mọi writer trong store vẫn ghi text và trigger đồng bộ sang `*_ts`.
 Đổi writer sang timestamptz là thay đổi shape API (chuỗi → thời gian) trên nhiều endpoint, phải làm theo
 expand–contract riêng. Giai đoạn này giữ expand và thêm thước đo để biết khi nào đủ điều kiện contract.
+
+## Chạy thật trên prod (2026-12-07 15:07 ICT)
+
+~~~bash
+docker exec goso-full-gateway /tmp/goso-backfill -verify-ts ... | tail
+~~~
+
+Kết quả:
+
+| Chỉ số | Giá trị |
+|---|---:|
+| Cột shadow kiểm | **19** |
+| Tổng dòng | 81.473 |
+| Dòng có `*_ts` | **81.473** |
+| Dòng có text nhưng thiếu `*_ts` | **0** |
+
+Kết luận: dữ liệu cũ **đã sẵn sàng** cho contract. Rào cản còn lại không phải dữ liệu mà là
+writer/API: mọi insert vẫn ghi text và trigger đồng bộ sang `*_ts`; đổi writer sang timestamptz
+là thay đổi shape response, phải làm expand–contract riêng.
