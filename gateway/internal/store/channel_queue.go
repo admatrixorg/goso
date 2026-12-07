@@ -337,3 +337,46 @@ func (s *SQLiteStore) ListChannelMessages(tenant, direction, status string, limi
 	}
 	return out, rows.Err()
 }
+
+// SyncChannelInstances materialises one channel_instances row per
+// tenant-scoped channel_config row: running when the channel is enabled,
+// stopped otherwise. A bare catalog name has no tenant and is skipped.
+// Idempotent: a second run updates the same rows.
+func (s *SQLiteStore) SyncChannelInstances() (int, error) {
+	n := 0
+	for _, cfg := range s.ListChannelConfigs() {
+		if cfg == nil {
+			continue
+		}
+		tenant, catalog, inst, ok := parseInstanceName(cfg.Name)
+		if !ok {
+			continue
+		}
+		status := "stopped"
+		if cfg.Enabled {
+			status = "running"
+		}
+		if err := s.EnsureChannelInstance(ChannelInstance{
+			TenantID: tenant, Channel: catalog, Account: inst, Dest: cfg.AgentID,
+			Status: status, LastSeenAt: time.Now().UTC().Format(time.RFC3339Nano),
+		}); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// parseInstanceName splits tenant/catalog/instance without importing the
+// channel package (which imports store).
+func parseInstanceName(name string) (tenant, catalog, inst string, ok bool) {
+	parts := strings.Split(strings.TrimSpace(name), "/")
+	if len(parts) != 3 {
+		return "", "", "", false
+	}
+	tenant, catalog, inst = strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2])
+	if !TenantOK(tenant) || catalog == "" || inst == "" {
+		return "", "", "", false
+	}
+	return tenant, catalog, inst, true
+}
