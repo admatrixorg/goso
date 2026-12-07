@@ -3,7 +3,7 @@
 
 Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent đọc bảng này đầu phiên để biết repo đang có gì và tới đâu.
 
-- **Cập nhật:** `2026-12-01 14:05 UTC+7` · **`main`:** [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3)
+- **Cập nhật:** `2026-12-03 15:50 UTC+7` · **`main`:** [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3)
 - **Nguồn dữ liệu duy nhất:** [`kanban/data.json`](data.json)
 - **Bản web** (lọc owner/stream, điểm nghẽn, sáng/tối): mở [`kanban/web/index.html`](web/index.html) — mở thẳng tệp cũng chạy (dữ liệu nhúng trong `web/data.js`).
 - **Bản chi tiết theo cột:** [`kanban/chi-tiet.md`](chi-tiet.md)
@@ -14,16 +14,16 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 
 | `main` | PR đã gộp 7 ngày | PR đang mở | Doing / WIP | Điểm nghẽn |
 | --- | --- | --- | --- | --- |
-| [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3) | `51` | `4` | `1/4` | **In Review 4/4** |
+| [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3) | `51` | `5` | `1/4` | **In Review 5/4 — vượt WIP** |
 
-> **Điểm nghẽn số 1:** In Review 4/4 (chạm WIP): 4 PR cũ đứng từ đầu tháng 11; #38 xung đột với main.
+> **Điểm nghẽn số 1:** In Review 5/4 (vượt WIP): #173 hub mới, cộng 4 PR cũ đứng từ đầu tháng 11; #38 xung đột với main.
 
 ## Luồng Kanban
 
 ```mermaid
 flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
-  DOING --> REVIEW["In Review\n4 / WIP 4"]
+  DOING --> REVIEW["In Review\n5 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
   REVIEW --> DONE["Done\n38 thẻ"]
   BLOCKED --> DONE
@@ -41,7 +41,7 @@ flowchart LR
 <tr>
 <th align="left" width="20%" bgcolor="#f5f5f4">📋 To Do<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
-<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
+<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>5/4 — vượt WIP</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>38</sub></th>
 </tr>
@@ -59,6 +59,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/24">#24</a></strong> ⚠️<br>feat(bridge): score knowledge chunks with Jev before injection<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/jev-knowledge-filter-f553</code></sub><br><sub>➡️ Chạy test bridge rồi gộp hoặc đóng</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/23">#23</a></strong> ⚠️<br>fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss)<br><sub>admatrixmdp · đứng từ 02/11 · <code>fix/replycheck-customer-words</code></sub><br><sub>➡️ Chạy test replycheck rồi gộp hoặc đóng</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/10">#10</a></strong> ⚠️<br>Trò chuyện: Project section above recent conversations<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/chat-project-sidebar-a600</code></sub><br><sub>➡️ Xem lại giao diện rồi gộp hoặc đóng</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/173">#173</a></strong> · SPEC SPEC 189<br>feat(zcrm-hub): fan-out nhiều brain — mở rộng thay vì thay thế GoClaw (SPEC 189)<br><sub>admatrixmdp · chờ review — hub fan-out: một responder, còn lại quan sát · MERGEABLE · <code>feat/189-zcrm-hub</code></sub><br><sub>➡️ Review SPEC 189 §2 (hợp đồng) rồi gộp; T07 = đưa lên VPS 2</sub></p>
 </td>
 <td valign="top" width="20%">
 
