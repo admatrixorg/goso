@@ -9,21 +9,21 @@
 
 | Ticket | Trạng thái | Bằng chứng |
 |---|---|---|
-| T01 | Todo | Hub code đã gộp `87b8448` (SPEC 189); chưa lên VPS 2 |
-| T02 | Done (chờ gộp #176) | Manager mirror + `SyncChannelInstances` + `goso-backfill -channel-instances`; 4 test xanh |
+| T01 | Partial | Artifact (image + compose + RUNBOOK) gộp `924c3f1` (#179); chưa bật hub trên VPS 2 vì cần chìa org + quyết định responder |
+| T02 | Done | PR #176 squash `c829301`; deploy VPS 2: **12 running / 15 stopped** |
 | T03 | Todo | T4.4 SPEC 187 bị bỏ qua; `subagent_tasks` 0 dòng |
 | T04 | Done | PR #175 squash `47535a9`; deploy VPS 2 `2e9db4d`; 39.946/39.946 timeline có `item_type`, parity 24h tool_calls 13 (QA `docs/qa/190-t04-telemetry-prod.md`) |
 | T05 | Todo | `vault_links` 390, `hook_executions` 2.500 |
-| T06 | Todo | CP image `3cc12b7-login` (20/11) |
+| T06 | Done | CP image `goso-full-cp:924c3f1` (label = commit, HTTP 200) |
 | T07 | Todo | Không có sidecar browser/MCP riêng |
 | T08 | Todo | MCP 39 so 61 |
-| T09 | Done (chờ gộp #178) | Append-only version + API list/body + backfill seed |
+| T09 | Done | PR #178 squash `cebcead`; seed **71 skill version** trên prod |
 | T10 | Todo | FK 7; 93 cột thời gian `text` |
 | T11 | Todo | 1 replica |
-| T12 | Done (chờ gộp #177) | Dockerfile label + compose image tag + `scripts/deploy.sh` build/rollback |
+| T12 | Done | PR #177 squash `2e9db4d`; label = commit đã kiểm trên cả gateway và CP |
 | T13 | Todo | Báo cáo T9.2 thiếu DSN GoClaw |
 
-**Frontier hiện tại:** T01, T03, T05, T06, T07, T08, T10, T11, T13 (không bị chặn). T02/T04/T09/T12 đã có PR.
+**Frontier hiện tại:** T03, T05, T07, T08, T10, T11, T13 (T01 chờ chìa org/quyết định; T02/T04/T06/T09/T12 Done).
 
 ## 2. Đồ thị ticket
 
