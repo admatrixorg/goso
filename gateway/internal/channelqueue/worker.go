@@ -92,6 +92,14 @@ func (w *Worker) ProcessOnce(ctx context.Context) (int, error) {
 	}
 	done := 0
 	for _, msg := range msgs {
+		// A channel whose instances are all stopped is paused, not failing:
+		// put the message back and let a later tick retry it (SPEC 190 T02).
+		if exists, running, err := q.AnyRunningChannelInstance(msg.TenantID, msg.Channel); err == nil && exists && !running {
+			if rerr := q.RequeueChannelMessage(msg.ID); rerr != nil && !errors.Is(rerr, store.ErrNotFound) {
+				log.Printf("goso channelqueue: requeue %s: %v", msg.ID, rerr)
+			}
+			continue
+		}
 		if err := w.Handler(ctx, msg); err != nil {
 			next := time.Now().UTC().Add(time.Duration(msg.Attempts+1) * time.Second)
 			if ferr := q.FailChannelMessage(msg.ID, err.Error(), next); ferr != nil && !errors.Is(ferr, store.ErrNotFound) {

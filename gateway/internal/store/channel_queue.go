@@ -64,6 +64,13 @@ type ChannelQueueStore interface {
 	RecoverStaleChannelMessages(before time.Time) (int, error)
 	ListChannelMessages(tenant, direction, status string, limit int) ([]*ChannelMessage, error)
 	CountChannelMessages(tenant, direction, status string) (int, error)
+	// AnyRunningChannelInstance reports whether the tenant has instance rows
+	// for the channel, and whether at least one is running. exists=false means
+	// the channel is not instance-managed and the queue must not gate it.
+	AnyRunningChannelInstance(tenant, channel string) (exists, running bool, err error)
+	// RequeueChannelMessage returns a claimed row to pending so a later tick
+	// retries it (a stopped instance is not a message failure).
+	RequeueChannelMessage(id string) error
 }
 
 // ChannelQueue returns the durable channel queue of st, or nil.
@@ -379,4 +386,31 @@ func parseInstanceName(name string) (tenant, catalog, inst string, ok bool) {
 		return "", "", "", false
 	}
 	return tenant, catalog, inst, true
+}
+
+// AnyRunningChannelInstance reports whether the tenant has instance rows for
+// the channel and whether at least one is running.
+func (s *SQLiteStore) AnyRunningChannelInstance(tenant, channel string) (exists, running bool, err error) {
+	row := s.db.QueryRow(`SELECT count(*), COALESCE(SUM(CASE WHEN status='running' THEN 1 ELSE 0 END),0)
+		FROM channel_instances WHERE tenant_id=? AND channel=?`,
+		NormalizeTenant(tenant), strings.TrimSpace(channel))
+	var total, run int64
+	if err := row.Scan(&total, &run); err != nil {
+		return false, false, err
+	}
+	return total > 0, run > 0, nil
+}
+
+// RequeueChannelMessage returns a claimed row to pending without counting an
+// attempt: a stopped channel instance is a routing pause, not a failure.
+func (s *SQLiteStore) RequeueChannelMessage(id string) error {
+	res, err := s.db.Exec(`UPDATE channel_pending_messages SET status=?, updated_at=? WHERE id=? AND status=?`,
+		ChannelPending, formatTime(time.Now()), strings.TrimSpace(id), ChannelProcessing)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

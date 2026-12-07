@@ -10,7 +10,7 @@
 | Ticket | Trạng thái | Bằng chứng |
 |---|---|---|
 | T01 | Partial | Artifact (image + compose + RUNBOOK) gộp `924c3f1` (#179); chưa bật hub trên VPS 2 vì cần chìa org + quyết định responder |
-| T02 | Done | PR #176 squash `c829301`; deploy VPS 2: **12 running / 15 stopped** |
+| T02 | Done | PR #176 squash `c829301`; deploy VPS 2: **12 running / 15 stopped**; queue tạm dừng message khi mọi instance `stopped` (PR #189) |
 | T03 | Done | PR #181 squash `7dc75d0`; deploy `6eeef18`; worker + `GET /api/subagent-tasks`; prod chưa có lượt async thật |
 | T04 | Done | PR #175 squash `47535a9`; deploy VPS 2 `2e9db4d`; 39.946/39.946 timeline có `item_type`, parity 24h tool_calls 13 (QA `docs/qa/190-t04-telemetry-prod.md`) |
 | T05 | Done | PR #182 squash `6eeef18`; prod: `vault_links` 390→**2.616**, `hook_executions` 2.500→**16.998** (QA `docs/qa/190-t03-t05-t11-t13-prod.md`) |
