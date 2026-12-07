@@ -130,6 +130,41 @@ Nếu chưa kịp ghi state, dựng lại bằng `docker run`/compose với tag 
 (`~/ `), không phải VPS 2: macOS không có group `docker`, và repo/worktree không nằm ở `~/`.
 Toàn bộ §4 phải chạy **trong phiên SSH vào VPS 2**.
 
+### 4.5 Đã thực thi trên VPS 2 (2026-12-07 20:33 ICT)
+
+Anh chủ sản phẩm chạy §4.1 trong phiên SSH. Kết quả kiểm lại từ máy agent:
+
+```text
+/opt/omni/goso-full/compose.yml:11          image: ${GOSO_GATEWAY_IMAGE:?set tag}
+/opt/omni/goso-full/compose.yml:66          image: ${GOSO_CP_IMAGE:?set tag}
+/opt/omni/goso-full-deploy/override.yml     (không còn dòng image: goso-full-*)
+backup: compose.yml.bak-20261207T203359, override.yml.bak-20261207T203443
+```
+
+Preflight trên **file thật** (không phải bản sao):
+
+```text
+rc=0  {"ok":true, ...}
+E_COMPOSE        ok  compose parsed
+E_IMAGE_MISSING  ok  control-plane / gateway image present
+E_IMAGE_MISMATCH ok  gateway running=goso-full-gateway:8627fea-browser
+                     control-plane running=goso-full-cp:8627fea
+E_PROVENANCE     ok  gateway/control-plane label=8627feac2095…
+E_HEALTH         ok  healthy; GET /healthz 200; GET /readyz 200
+E_BACKUP_STALE   ok  dump 2h old
+E_DISK           ok  / 82%
+E_TOKEN          ok  set
+```
+
+Từ 2 lỗi đỏ (03/12 và sáng 07/12) xuống **0 lỗi**, không restart container nào.
+
+### 4.6 Việc còn lại
+
+1. Container vẫn mang config-hash cũ (`996d50f3…`) → lần `docker compose up -d` tới sẽ recreate
+   gateway + CP (502 vài giây). Đây là hành vi đã biết, không phải lỗi; `deploy.sh` ghi state để rollback.
+2. `E_DISK` 82% — chạy `host-housekeeping.sh` trước khi vượt 85%.
+3. Diễn tập restore (`restore-drill.sh`) và bật luật alert chưa chạy trên host (cần cửa sổ riêng).
+
 ## 5. Kết luận
 
 - Cổng kiểm và đường deploy/rollback đã có, đã test, đã chạy thật trên VPS 2 (chỉ đọc).
