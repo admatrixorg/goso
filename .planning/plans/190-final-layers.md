@@ -11,19 +11,19 @@
 |---|---|---|
 | T01 | Partial | Artifact (image + compose + RUNBOOK) gộp `924c3f1` (#179); chưa bật hub trên VPS 2 vì cần chìa org + quyết định responder |
 | T02 | Done | PR #176 squash `c829301`; deploy VPS 2: **12 running / 15 stopped** |
-| T03 | Done (chờ gộp #181) | `subagent_tasks` store + claim nguyên tử + worker + async delegate; 4 test xanh |
+| T03 | Done | PR #181 squash `7dc75d0`; deploy `6eeef18`; worker + `GET /api/subagent-tasks`; prod chưa có lượt async thật |
 | T04 | Done | PR #175 squash `47535a9`; deploy VPS 2 `2e9db4d`; 39.946/39.946 timeline có `item_type`, parity 24h tool_calls 13 (QA `docs/qa/190-t04-telemetry-prod.md`) |
-| T05 | Partial | `goso-vault-links-import` + script export GoClaw (3.372 link JSONL); chờ chạy prod; `hook_executions` importer chưa viết |
+| T05 | Done | PR #182 squash `6eeef18`; prod: `vault_links` 390→**2.616**, `hook_executions` 2.500→**16.998** (QA `docs/qa/190-t03-t05-t11-t13-prod.md`) |
 | T06 | Done | CP image `goso-full-cp:924c3f1` (label = commit, HTTP 200) |
 | T07 | Todo | Không có sidecar browser/MCP riêng |
-| T08 | Todo | MCP 39 so 61 |
+| T08 | Done (chờ gộp) | Import 61/61 MCP server từ GoClaw; connectors 38→**61**, disabled + cần chìa (QA `docs/qa/190-t08-mcp-import.md`) |
 | T09 | Done | PR #178 squash `cebcead`; seed **71 skill version** trên prod |
 | T10 | Todo | FK 7; 93 cột thời gian `text` |
 | T11 | Partial | Replica B chạy trên VPS 2 (healthy, 8 loop skip vì lease); tooling `deploy/gateway-replica.example.yml`; chờ soak 24h |
 | T12 | Done | PR #177 squash `2e9db4d`; label = commit đã kiểm trên cả gateway và CP |
 | T13 | Partial | Snapshot GoClaw khôi phục vào `goclaw_ref` trên VPS 2; `goso-parity -goclaw-dsn` chạy 7d; còn chốt KPI |
 
-**Frontier hiện tại:** T03, T05, T07, T08, T10, T11, T13 (T01 chờ chìa org/quyết định; T02/T04/T06/T09/T12 Done).
+**Frontier hiện tại:** T07, T10 (T11 chờ soak 24h; T13 chờ traffic thật; T01 chờ chìa org). T02/T03/T04/T05/T06/T08/T09/T12 Done.
 
 ## 2. Đồ thị ticket
 
