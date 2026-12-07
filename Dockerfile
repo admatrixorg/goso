@@ -28,14 +28,21 @@ LABEL org.opencontainers.image.revision=$GIT_COMMIT \
 	org.opencontainers.image.title="goso-gateway"
 # python and node are installed so the package manager can install for real.
 # The venv lives outside /data because a declared VOLUME hides build writes.
+ARG WITH_BROWSER=0
+# The browser tool runs a local Chromium. It is opt-in because it adds about a
+# gigabyte to the image; production builds pass --build-arg WITH_BROWSER=1 and
+# the tool stays not_configured in the lean image.
 RUN apk add --no-cache ca-certificates tzdata wget python3 py3-pip nodejs npm \
+	&& if [ "$WITH_BROWSER" = "1" ]; then apk add --no-cache chromium font-noto; fi \
 	&& adduser -D -u 1000 goso \
 	&& mkdir -p /data \
 	&& python3 -m venv /opt/pyenv \
 	&& chown -R goso:goso /data /opt/pyenv
 ENV PATH="/opt/pyenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
 	PIP_NO_CACHE_DIR=1 \
-	PIP_DISABLE_PIP_VERSION_CHECK=1
+	PIP_DISABLE_PIP_VERSION_CHECK=1 \
+	HOME=/tmp \
+	GOSO_BROWSER_BIN=/usr/bin/chromium
 COPY --from=build /out/goso-gateway /usr/local/bin/goso-gateway
 COPY --from=build /out/goso-backfill /usr/local/bin/goso-backfill
 COPY --from=build /out/goso-parity /usr/local/bin/goso-parity
