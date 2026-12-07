@@ -18,12 +18,12 @@
 | T07 | Done | PR #185 squash `c25f467`; prod chạy image `602ec24-browser` (Chromium 136, mem 1.5 GB), `--dump-dom https://example.com` trả DOM (QA `docs/qa/190-t07-browser.md`) |
 | T08 | Done | PR #184 squash `e9b813d`; connectors 38→**61** (QA `docs/qa/190-t08-mcp-import.md`) |
 | T09 | Done | PR #178 squash `cebcead`; seed **71 skill version** trên prod |
-| T10 | Partial | `-fk-core` prod: FK **7→11**; `-verify-ts` prod: 19/19 cột, **0** dòng thiếu `*_ts` (81.473 dòng); contract hoãn có quyết định vì writer vẫn ghi text (QA `docs/qa/190-t10-foreign-keys.md`) |
-| T11 | Partial | Replica B chạy trên VPS 2 (healthy, 8 loop skip vì lease); tooling `deploy/gateway-replica.example.yml`; chờ soak 24h |
+| T10 | Partial | `-fk-core` prod: FK **7→11** (mục tiêu 150 còn xa); `-verify-ts`: 19/19 cột, 81.473/81.473 dòng có `*_ts`; contract hoãn theo **ADR 22** (QA `docs/qa/190-t10-foreign-keys.md`) |
+| T11 | Partial | Replica B từ 14:22 ICT 07/12: healthy, 8–9 loop skip vì lease, **0 phút heartbeat trùng**; soak 24h đang chạy (QA `docs/qa/190-t03-t05-t11-t13-prod.md`) |
 | T12 | Done | PR #177 squash `2e9db4d`; label = commit đã kiểm trên cả gateway và CP |
-| T13 | Partial | Snapshot GoClaw khôi phục vào `goclaw_ref` trên VPS 2; `goso-parity -goclaw-dsn` chạy 7d; còn chốt KPI |
+| T13 | Partial | Cổng đo chạy 7d với `goclaw_ref`; **verdict: KPI chưa đạt** vì chưa có traffic khách (QA `docs/qa/190-t13-parity-verdict.md`, ADR 23) |
 
-**Frontier hiện tại:** T07, T10 (T11 chờ soak 24h; T13 chờ traffic thật; T01 chờ chìa org). T02/T03/T04/T05/T06/T08/T09/T12 Done.
+**Frontier hiện tại:** không còn ticket code mở. Chờ ngoài: T11 đủ 24h soak, T13 có traffic thật, T01 có chìa org + quyết định responder; T10 contract theo ADR 22.
 
 ## 2. Đồ thị ticket
 
