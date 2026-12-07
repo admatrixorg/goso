@@ -29,13 +29,16 @@ LABEL org.opencontainers.image.revision=$GIT_COMMIT \
 # python and node are installed so the package manager can install for real.
 # The venv lives outside /data because a declared VOLUME hides build writes.
 RUN apk add --no-cache ca-certificates tzdata wget python3 py3-pip nodejs npm \
+	chromium font-noto \
 	&& adduser -D -u 1000 goso \
 	&& mkdir -p /data \
 	&& python3 -m venv /opt/pyenv \
 	&& chown -R goso:goso /data /opt/pyenv
 ENV PATH="/opt/pyenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
 	PIP_NO_CACHE_DIR=1 \
-	PIP_DISABLE_PIP_VERSION_CHECK=1
+	PIP_DISABLE_PIP_VERSION_CHECK=1 \
+	HOME=/tmp \
+	GOSO_BROWSER_BIN=/usr/bin/chromium
 COPY --from=build /out/goso-gateway /usr/local/bin/goso-gateway
 COPY --from=build /out/goso-backfill /usr/local/bin/goso-backfill
 COPY --from=build /out/goso-parity /usr/local/bin/goso-parity
