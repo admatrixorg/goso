@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1
 # GOSO Gateway — multi-stage, pure Go (no CGO). SPEC 012.
 
+ARG GIT_COMMIT=unknown
+ARG BUILD_DATE=unknown
+
 FROM golang:1.25-alpine AS build
 WORKDIR /src
 RUN apk add --no-cache ca-certificates git
@@ -12,6 +15,13 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-ga
 	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-parity ./gateway/cmd/goso-parity
 
 FROM alpine:3.21
+# Provenance: the running image names the commit it was built from, so
+# docker inspect answers "which code is live?" without guessing (SPEC 190 T12).
+ARG GIT_COMMIT=unknown
+ARG BUILD_DATE=unknown
+LABEL org.opencontainers.image.revision=$GIT_COMMIT \
+	org.opencontainers.image.created=$BUILD_DATE \
+	org.opencontainers.image.title="goso-gateway"
 # python and node are installed so the package manager can install for real.
 # The venv lives outside /data because a declared VOLUME hides build writes.
 RUN apk add --no-cache ca-certificates tzdata wget python3 py3-pip nodejs npm \
