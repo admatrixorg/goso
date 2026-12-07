@@ -137,10 +137,29 @@ run_preflight() {
 	done
 	[ -n "${PROJECT_DIR:-}" ] && pf_files="$pf_files --project-dir $PROJECT_DIR"
 	if GOSO_GATEWAY_IMAGE="$GATEWAY_IMAGE" GOSO_CP_IMAGE="$CP_IMAGE" \
-		sh "$PREFLIGHT" $pf_files --git-dir "$ROOT" ${PREFLIGHT_ARGS:-}; then
+		sh "$PREFLIGHT" $pf_files --git-dir "$ROOT" --expect-commit "$COMMIT" ${PREFLIGHT_ARGS:-}; then
 		return 0
 	fi
 	echo "preflight ($stage) failed" >&2
+	return 1
+}
+
+wait_containers_healthy() {
+	i=0
+	while [ $i -lt 60 ]; do
+		sleeping=0
+		for c in ${DEPLOY_CONTAINERS:-goso-full-gateway goso-full-cp}; do
+			h=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$c" 2>/dev/null || echo missing)
+			case "$h" in
+			healthy | none) ;;
+			*) sleeping=1 ;;
+			esac
+		done
+		[ "$sleeping" = "0" ] && return 0
+		i=$((i + 1))
+		sleep 1
+	done
+	echo "containers did not become healthy in 60s" >&2
 	return 1
 }
 
@@ -186,7 +205,13 @@ do_rollback() {
 	echo "==> rollback gateway=$GATEWAY_IMAGE cp=$CP_IMAGE"
 	compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "gateway control-plane"
 	wait_health "${READY_URL:-http://127.0.0.1:8080/readyz}"
-	echo "==> rollback OK"
+	wait_containers_healthy || true
+	# State must describe what is running after the rollback, not the failed deploy.
+	COMMIT=$(label_of "$GATEWAY_IMAGE")
+	[ -n "$COMMIT" ] || COMMIT=${GOSO_DEPLOY_COMMIT:-unknown}
+	SHORT=$(printf '%s' "$COMMIT" | cut -c1-7)
+	write_state
+	echo "==> rollback OK commit=$SHORT"
 }
 
 # --check: validate compose and tags without touching a container.
@@ -209,9 +234,9 @@ if [ "$DO_ROLLBACK" = 1 ]; then
 	exit 0
 fi
 
-COMMIT=$(git rev-parse HEAD)
-SHORT=$(git rev-parse --short HEAD)
 if [ "$DO_BUILD" = 1 ]; then
+	COMMIT=$(git rev-parse HEAD)
+	SHORT=$(git rev-parse --short HEAD)
 	if [ -n "$(git status --porcelain)" ]; then
 		echo "working tree is dirty; commit before deploying" >&2
 		exit 2
@@ -238,10 +263,16 @@ else
 	GATEWAY_IMAGE=${GATEWAY_IMAGE:-$(current_image goso-full-gateway)}
 	CP_IMAGE=${CP_IMAGE:-$(current_image goso-full-cp)}
 	export GATEWAY_IMAGE CP_IMAGE
+	# --no-build: images were built earlier, so the commit that matters is the one
+	# baked into the label, not the repo HEAD (they diverge after a docs or ops PR).
+	COMMIT=$(label_of "$GATEWAY_IMAGE")
+	[ -n "$COMMIT" ] || COMMIT=$(git rev-parse HEAD)
+	SHORT=$(printf '%s' "$COMMIT" | cut -c1-7)
 fi
 
 echo "==> deploy gateway=$GATEWAY_IMAGE cp=$CP_IMAGE"
 compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "gateway control-plane"
+wait_containers_healthy || exit 1
 wait_health "${HEALTH_URL:-http://127.0.0.1:8080/healthz}"
 wait_health "${READY_URL:-http://127.0.0.1:8080/readyz}"
 
