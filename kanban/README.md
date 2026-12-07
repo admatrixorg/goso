@@ -3,7 +3,7 @@
 
 Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent đọc bảng này đầu phiên để biết repo đang có gì và tới đâu.
 
-- **Cập nhật:** `2026-12-03 15:50 UTC+7` · **`main`:** [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3)
+- **Cập nhật:** `2026-12-07 13:30 UTC+7` · **`main`:** [`87b8448`](https://github.com/admatrixorg/goso/commit/87b8448)
 - **Nguồn dữ liệu duy nhất:** [`kanban/data.json`](data.json)
 - **Bản web** (lọc owner/stream, điểm nghẽn, sáng/tối): mở [`kanban/web/index.html`](web/index.html) — mở thẳng tệp cũng chạy (dữ liệu nhúng trong `web/data.js`).
 - **Bản chi tiết theo cột:** [`kanban/chi-tiet.md`](chi-tiet.md)
@@ -14,18 +14,18 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 
 | `main` | PR đã gộp 7 ngày | PR đang mở | Doing / WIP | Điểm nghẽn |
 | --- | --- | --- | --- | --- |
-| [`50a470a`](https://github.com/admatrixorg/goso/commit/50a470a3) | `51` | `5` | `1/4` | **In Review 5/4 — vượt WIP** |
+| [`87b8448`](https://github.com/admatrixorg/goso/commit/87b8448) | `52` | `6` | `1/4` | **In Review 6/4 — vượt WIP** |
 
-> **Điểm nghẽn số 1:** In Review 5/4 (vượt WIP): #173 hub mới, cộng 4 PR cũ đứng từ đầu tháng 11; #38 xung đột với main.
+> **Điểm nghẽn số 1:** In Review 6 (WIP 4): #174 spec 190, #175 telemetry + 4 PR cũ từ tháng 11; #173 hub đã gộp.
 
 ## Luồng Kanban
 
 ```mermaid
 flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
-  DOING --> REVIEW["In Review\n5 / WIP 4"]
+  DOING --> REVIEW["In Review\n6 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n38 thẻ"]
+  REVIEW --> DONE["Done\n39 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -41,9 +41,9 @@ flowchart LR
 <tr>
 <th align="left" width="20%" bgcolor="#f5f5f4">📋 To Do<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
-<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>5/4 — vượt WIP</sub></th>
+<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>6/4 — vượt WIP</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>38</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>39</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -58,8 +58,9 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/38">#38</a></strong> · SPEC MQG-229 ⚠️<br>docs: Memory v3 specs 153–169 (MQG-229)<br><sub>admatrixmdp · xung đột với main, đứng từ 12/11 · CONFLICTING · <code>cursor/memory-v3-specs-153-169-ff9f</code></sub><br><sub>➡️ Rebase lên main rồi gộp (chỉ tài liệu)</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/24">#24</a></strong> ⚠️<br>feat(bridge): score knowledge chunks with Jev before injection<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/jev-knowledge-filter-f553</code></sub><br><sub>➡️ Chạy test bridge rồi gộp hoặc đóng</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/23">#23</a></strong> ⚠️<br>fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss)<br><sub>admatrixmdp · đứng từ 02/11 · <code>fix/replycheck-customer-words</code></sub><br><sub>➡️ Chạy test replycheck rồi gộp hoặc đóng</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/175">#175</a></strong> · SPEC SPEC 190 T04<br>feat(telemetry): ghi đủ cột GoClaw cho run timeline (SPEC 190 T04)<br><sub>Lead · chờ CI — telemetry fidelity · UNKNOWN · <code>feat/190-telemetry-fidelity</code></sub><br><sub>➡️ CI xanh thì gộp; sau đó deploy và chạy goso-backfill -timeline trên prod</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/174">#174</a></strong> · SPEC SPEC 190<br>docs(190): intent, spec, plan cho hai lớp cuối — việc thật + hệ sinh thái<br><sub>Lead · chờ review — 13 ticket Lớp A + Lớp B · UNKNOWN · <code>docs/190-final-layers</code></sub><br><sub>➡️ Review graph + seam rồi gộp để mở đường implement</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/10">#10</a></strong> ⚠️<br>Trò chuyện: Project section above recent conversations<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/chat-project-sidebar-a600</code></sub><br><sub>➡️ Xem lại giao diện rồi gộp hoặc đóng</sub></p>
-<p><strong><a href="https://github.com/admatrixorg/goso/pull/173">#173</a></strong> · SPEC SPEC 189<br>feat(zcrm-hub): fan-out nhiều brain — mở rộng thay vì thay thế GoClaw (SPEC 189)<br><sub>admatrixmdp · chờ review — hub fan-out: một responder, còn lại quan sát · MERGEABLE · <code>feat/189-zcrm-hub</code></sub><br><sub>➡️ Review SPEC 189 §2 (hợp đồng) rồi gộp; T07 = đưa lên VPS 2</sub></p>
 </td>
 <td valign="top" width="20%">
 
@@ -104,6 +105,8 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/169">#169</a></strong> · SPEC T9.1 / SPEC 187<br>feat(ops): advisory leases for replicas + readiness drain (T9.1)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t9.1-replicas-lease</code></sub><br><sub>➡️ Gộp khi CI xanh; T9.2 rollout + parity</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/171">#171</a></strong> · SPEC T9.2 / SPEC 187<br>feat(ops): parity tool in image + 7d rollout report (T9.2)<br><sub>admatrixmdp · CI đang chạy, chờ gộp · UNKNOWN · <code>feat/187-t9.2-rollout-parity</code></sub><br><sub>➡️ Gộp khi CI xanh; re-run parity sau 7 ngày + import GoClaw</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/172">#172</a></strong> · SPEC SPEC 188<br>feat(zcrm): cầu ZaloCRM v2 — chống trùng, media qua kho CRM, lease bền, smoke + MCP (SPEC 188)<br><sub>admatrixmdp · đã gộp (squash) — cầu ZaloCRM v2 + handshake MCP · MERGEABLE · <code>feat/188-zcrm-bridge-v2</code></sub></p>
+<p><sub><strong>Gộp trong 7 ngày</strong></sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/173">#173</a></strong> · SPEC SPEC 189<br>feat(zcrm-hub): fan-out nhiều brain — mở rộng thay vì thay thế GoClaw (SPEC 189)<br><sub>admatrixmdp · gộp 07/12 (87b8448) — squash admin, CI xanh · MERGED · <code>feat/189-zcrm-hub</code></sub><br><sub>➡️ Hub đã vào main; T01 SPEC 190 = đưa hub lên VPS 2</sub></p>
 </td>
 </tr>
 </tbody>
