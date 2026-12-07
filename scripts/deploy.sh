@@ -18,6 +18,10 @@
 #   READY_URL         default http://127.0.0.1:8080/readyz
 #   PREFLIGHT_ARGS    extra flags for scripts/prod-preflight.sh on this host
 #                     e.g. "--backup-dir /opt/omni/backups/goso-full-pg --env-file .env"
+#   COMPOSE_EXTRA     extra compose files, space separated (VPS 2 uses an override)
+#   PROJECT_NAME      docker compose -p (defaults to the compose "name:")
+#   PROJECT_DIR       docker compose --project-directory, needed when the compose
+#                     file lives outside the repo so relative paths still resolve
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -27,14 +31,23 @@ PREV_FILE="$STATE_DIR/previous-images.env"
 STATE_FILE="$STATE_DIR/state.env"
 PREFLIGHT="$ROOT/scripts/prod-preflight.sh"
 
-COMPOSE=${COMPOSE:-$ROOT/compose.yml}
+COMPOSE_FILES=${COMPOSE:-$ROOT/compose.yml}
+COMPOSE_SET=0
 DO_BUILD=1
 DO_ROLLBACK=0
 DO_CHECK=0
 SKIP_PREFLIGHT=0
 while [ $# -gt 0 ]; do
 	case "$1" in
-	--compose) COMPOSE=$2; shift 2 ;;
+	--compose)
+		if [ "$COMPOSE_SET" = "0" ]; then
+			COMPOSE_FILES=$2
+			COMPOSE_SET=1
+		else
+			COMPOSE_FILES="$COMPOSE_FILES $2"
+		fi
+		shift 2
+		;;
 	--no-build) DO_BUILD=0; shift ;;
 	--rollback) DO_ROLLBACK=1; DO_BUILD=0; shift ;;
 	--check) DO_CHECK=1; DO_BUILD=0; shift ;;
@@ -45,6 +58,21 @@ while [ $# -gt 0 ]; do
 done
 
 mkdir -p "$STATE_DIR"
+
+# VPS 2 keeps compose outside the repo and merges an override, so every compose
+# call needs the same -p / --project-directory / -f chain.
+COMPOSE_FILES="$COMPOSE_FILES ${COMPOSE_EXTRA:-}"
+COMPOSE_ARGS=""
+if [ -n "${PROJECT_NAME:-}" ]; then
+	COMPOSE_ARGS="$COMPOSE_ARGS -p $PROJECT_NAME"
+fi
+if [ -n "${PROJECT_DIR:-}" ]; then
+	COMPOSE_ARGS="$COMPOSE_ARGS --project-directory $PROJECT_DIR"
+fi
+for f in $COMPOSE_FILES; do
+	[ -n "$f" ] || continue
+	COMPOSE_ARGS="$COMPOSE_ARGS -f $f"
+done
 
 label_of() {
 	docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$1" 2>/dev/null || true
@@ -57,16 +85,19 @@ current_image() {
 # A hand-edited compose that pins a tag by hand is the failure SPEC 191 T01 found
 # on VPS 2: the file said c40a8ab while the host ran 8627fea. Refuse to deploy it.
 check_compose_pins() {
-	if [ ! -f "$COMPOSE" ]; then
-		echo "compose file not found: $COMPOSE" >&2
-		return 2
-	fi
-	pins=$(grep -nE '^[[:space:]]*image:[[:space:]]*['\''"]?goso-[a-z0-9-]+:[0-9a-f]{7,}' "$COMPOSE" 2>/dev/null || true)
-	if [ -n "$pins" ]; then
-		echo "compose hardcodes an image tag; use \${GOSO_GATEWAY_IMAGE}/\${GOSO_CP_IMAGE} so the deploy picks the tag:" >&2
-		printf '%s\n' "$pins" >&2
-		return 2
-	fi
+	for f in $COMPOSE_FILES; do
+		[ -n "$f" ] || continue
+		if [ ! -f "$f" ]; then
+			echo "compose file not found: $f" >&2
+			return 2
+		fi
+		pins=$(grep -nE '^[[:space:]]*image:[[:space:]]*['\''"]?goso-[a-z0-9-]+:[0-9a-f]{7,}' "$f" 2>/dev/null || true)
+		if [ -n "$pins" ]; then
+			echo "compose hardcodes an image tag; use \${GOSO_GATEWAY_IMAGE}/\${GOSO_CP_IMAGE} so the deploy picks the tag:" >&2
+			printf '%s: %s\n' "$f" "$pins" >&2
+			return 2
+		fi
+	done
 	return 0
 }
 
@@ -100,8 +131,13 @@ run_preflight() {
 	echo "==> preflight ($stage)"
 	# Preflight resolves the compose file, so the image variables must be in scope.
 	# shellcheck disable=SC2086
+	pf_files=""
+	for f in $COMPOSE_FILES; do
+		[ -n "$f" ] && pf_files="$pf_files --compose $f"
+	done
+	[ -n "${PROJECT_DIR:-}" ] && pf_files="$pf_files --project-dir $PROJECT_DIR"
 	if GOSO_GATEWAY_IMAGE="$GATEWAY_IMAGE" GOSO_CP_IMAGE="$CP_IMAGE" \
-		sh "$PREFLIGHT" --compose "$COMPOSE" --git-dir "$ROOT" ${PREFLIGHT_ARGS:-}; then
+		sh "$PREFLIGHT" $pf_files --git-dir "$ROOT" ${PREFLIGHT_ARGS:-}; then
 		return 0
 	fi
 	echo "preflight ($stage) failed" >&2
@@ -109,7 +145,10 @@ run_preflight() {
 }
 
 compose_up() {
-	GOSO_GATEWAY_IMAGE=$1 GOSO_CP_IMAGE=$2 docker compose -f "$COMPOSE" up -d $3
+	# --no-build keeps a tag-only redeploy from rebuilding when build: is present.
+	no_build=""
+	[ "$DO_BUILD" = "1" ] || no_build="--no-build"
+	GOSO_GATEWAY_IMAGE=$1 GOSO_CP_IMAGE=$2 docker compose $COMPOSE_ARGS up -d $no_build $3
 }
 
 wait_health() {
@@ -129,7 +168,7 @@ wait_health() {
 resolve_images() {
 	GOSO_GATEWAY_IMAGE=${GATEWAY_IMAGE:-goso-full-gateway:$(git rev-parse --short HEAD)} \
 		GOSO_CP_IMAGE=${CP_IMAGE:-goso-full-cp:$(git rev-parse --short HEAD)} \
-		docker compose -f "$COMPOSE" config 2>/dev/null |
+		docker compose $COMPOSE_ARGS config 2>/dev/null |
 		awk '/^[[:space:]]+image:/ { print $2 }'
 }
 
@@ -156,10 +195,10 @@ if [ "$DO_CHECK" = 1 ]; then
 	GIT_COMMIT=$(git rev-parse HEAD)
 	images=$(resolve_images) || true
 	if [ -z "$images" ]; then
-		echo "compose did not resolve any image: $COMPOSE" >&2
+		echo "compose did not resolve any image: $COMPOSE_FILES" >&2
 		exit 2
 	fi
-	echo "==> compose $COMPOSE resolves:"
+	echo "==> compose $COMPOSE_FILES resolves:"
 	printf '%s\n' "$images" | sed 's/^/    /'
 	echo "==> check OK commit=$GIT_COMMIT"
 	exit 0

@@ -119,8 +119,12 @@ Trên VPS 2, compose nằm ngoài repo (`/opt/omni/goso-full/compose.yml`) và *
 COMPOSE=/opt/omni/goso-full/compose.yml scripts/deploy.sh --check
 
 # deploy (build + preflight + health + state)
-PREFLIGHT_ARGS="--backup-dir /opt/omni/backups/goso-full-pg --env-file /opt/omni/goso-full/.env" \
+# VPS 2 merges an override and keeps compose outside the repo, so pass all three.
 COMPOSE=/opt/omni/goso-full/compose.yml \
+COMPOSE_EXTRA=/opt/omni/goso-full-deploy/override.yml \
+PROJECT_NAME=goso-full PROJECT_DIR=/opt/omni/goso-full \
+HEALTH_URL=http://127.0.0.1:18090/healthz READY_URL=http://127.0.0.1:18090/readyz \
+PREFLIGHT_ARGS="--backup-dir /opt/omni/backups/goso-full-pg --env-file /opt/omni/goso-full/.env" \
   scripts/deploy.sh
 
 # rollback về đúng hai image của lần trước

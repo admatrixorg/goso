@@ -422,6 +422,7 @@ dùng `${GOSO_GATEWAY_IMAGE}` / `${GOSO_CP_IMAGE}`, nếu không `deploy.sh --ch
 ```bash
 scripts/prod-preflight.sh \
   --compose /opt/omni/goso-full/compose.yml \
+  --compose /opt/omni/goso-full-deploy/override.yml \
   --git-dir /opt/omni/goso-full/src \
   --backup-dir /opt/omni/backups/goso-full-pg \
   --env-file /opt/omni/goso-full/.env --json
@@ -436,8 +437,13 @@ Tám mã: `E_COMPOSE`, `E_IMAGE_MISSING`, `E_IMAGE_MISMATCH`, `E_PROVENANCE`,
 ```bash
 cd /opt/omni/goso-full/src
 git fetch origin && git checkout main && git pull --ff-only
-PREFLIGHT_ARGS="--backup-dir /opt/omni/backups/goso-full-pg --env-file /opt/omni/goso-full/.env" \
 COMPOSE=/opt/omni/goso-full/compose.yml \
+COMPOSE_EXTRA=/opt/omni/goso-full-deploy/override.yml \
+PROJECT_NAME=goso-full \
+PROJECT_DIR=/opt/omni/goso-full \
+HEALTH_URL=http://127.0.0.1:18090/healthz \
+READY_URL=http://127.0.0.1:18090/readyz \
+PREFLIGHT_ARGS="--backup-dir /opt/omni/backups/goso-full-pg --env-file /opt/omni/goso-full/.env --gateway-url http://127.0.0.1:18090/healthz --ready-url http://127.0.0.1:18090/readyz" \
   scripts/deploy.sh
 # cuối: deploy ok commit=<sha> gateway=... cp=...
 ```
@@ -448,7 +454,11 @@ Sau deploy nó ghi `.deploy/state.env` và chạy lại preflight; preflight đ�
 ### 11.3 Rollback
 
 ```bash
-COMPOSE=/opt/omni/goso-full/compose.yml scripts/deploy.sh --rollback
+COMPOSE=/opt/omni/goso-full/compose.yml \
+COMPOSE_EXTRA=/opt/omni/goso-full-deploy/override.yml \
+PROJECT_NAME=goso-full PROJECT_DIR=/opt/omni/goso-full \
+HEALTH_URL=http://127.0.0.1:18090/healthz READY_URL=http://127.0.0.1:18090/readyz \
+  scripts/deploy.sh --rollback
 ```
 
 Đọc `.deploy/state.env` (commit + hai image của lần deploy trước). Không có state thì từ chối.

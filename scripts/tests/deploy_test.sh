@@ -94,6 +94,31 @@ case "$out" in
 esac
 cleanup
 
+# 4 — file phụ (override) pin tay cũng bị chặn
+make_tree
+cat >"$TMP/base.yml" <<'YAML'
+services:
+  gateway:
+    image: ${GOSO_GATEWAY_IMAGE:-goso-gateway:dev}
+  control-plane:
+    image: ${GOSO_CP_IMAGE:-goso-control-plane:dev}
+YAML
+cat >"$TMP/override.yml" <<'YAML'
+services:
+  gateway:
+    image: goso-full-gateway:ccfb9f0
+YAML
+cp "$TMP/base.yml" "$TMP/base.config.yml"
+export FAKE_COMPOSE_CONFIG_FILE="$TMP/base.config.yml"
+out=$(PATH="$TMP/bin:$PATH" sh "$TMP/scripts/deploy.sh" --check --compose "$TMP/base.yml" --compose "$TMP/override.yml" 2>&1)
+rc=$?
+[ "$rc" -eq 2 ] && ok "override pin tay exit 2" || bad "override pin tay exit $rc (muốn 2)"
+case "$out" in
+*override.yml*) ok "override pin tay chỉ đúng file" ;;
+*) bad "override pin tay không chỉ file: $out" ;;
+esac
+cleanup
+
 if [ "$FAILS" -eq 0 ]; then
 	echo "deploy_test: PASS"
 	exit 0

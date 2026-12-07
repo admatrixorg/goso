@@ -81,6 +81,10 @@ scripts/prod-preflight.sh [--compose FILE] [--expect-commit SHA|auto]
 4. **Preflight trước build** (nếu có `scripts/prod-preflight.sh`) và **sau deploy**; fail thì
    tự rollback về state trước và báo đỏ.
 5. In một dòng cuối `deploy ok commit=<sha> gateway=<img> cp=<img>` để máy đọc.
+6. **Nhiều file compose + project dir**: VPS 2 chạy `compose.yml` + `override.yml` với
+   `--project-directory /opt/omni/goso-full`. `--compose` lặp được; `COMPOSE_EXTRA`,
+   `PROJECT_NAME`, `PROJECT_DIR` truyền qua env. Guard pin tay kiểm **mọi** file, nên một
+   override còn `image: ...:<sha>` sẽ bị chặn trước khi compose merge.
 
 ### T03 — Diễn tập restore
 

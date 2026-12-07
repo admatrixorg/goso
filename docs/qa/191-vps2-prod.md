@@ -56,24 +56,79 @@ Toàn bộ test chạy bằng docker/curl/df giả (`scripts/tests/fixtures/`), 
 - `deploy/alerts/goso-rules.yml`: 5 luật Loki (error burst, panic, E_DISK, E_BACKUP_STALE, lease im lặng).
 - `deploy/alerts/README.md`: cron preflight + cách bật ruler + kênh Telegram không hardcode token.
 
-## 4. Còn lại trên VPS 2 (cần cửa sổ deploy)
+## 4. Còn lại trên VPS 2 — đã diễn tập, chưa thực thi
 
-Preflight sẽ còn đỏ cho tới khi `compose.yml`/`override.yml` trên máy được thay bằng bản dùng biến:
+Ba file trên máy đang lệch; sửa xong thì preflight phải xanh. Đã chạy **toàn bộ quy trình trên bản
+sao trong `/tmp/goso191`** của VPS (không đụng file thật) và thu được `ok:true`.
+
+### 4.1 Sửa pin (không restart)
 
 ```bash
-# 1. compose từ repo, không pin tay
-cd /opt/omni/goso-full/src && git fetch origin && git checkout main && git pull --ff-only
-sudo install -o root -g docker -m 640 compose.yml /opt/omni/goso-full/compose.yml
+# a) compose.yml (root:docker) — đổi 2 dòng image sang biến
+sudo sed -i \
+  -e 's|^    image: goso-full-gateway:.*|    image: ${GOSO_GATEWAY_IMAGE:?set tag}|' \
+  -e 's|^    image: goso-full-cp:.*|    image: ${GOSO_CP_IMAGE:?set tag}|' \
+  /opt/omni/goso-full/compose.yml
 
-# 2. override chỉ còn env, bỏ image:
-#    gateway:  GOSO_GATEWAY_IMAGE=<tag>   (hoặc để deploy.sh --check xác nhận)
-# 3. deploy có kiểm chứng
-PREFLIGHT_ARGS="--backup-dir /opt/omni/backups/goso-full-pg --env-file /opt/omni/goso-full/.env" \
-COMPOSE=/opt/omni/goso-full/compose.yml scripts/deploy.sh
+# b) override.yml (devadmatrix) — bỏ 2 dòng image, để base quyết
+sed -i '/^    image: goso-full-/d' /opt/omni/goso-full-deploy/override.yml
+
+# c) kiểm: compose resolve đúng tag đang chạy
+GOSO_GATEWAY_IMAGE=goso-full-gateway:8627fea-browser GOSO_CP_IMAGE=goso-full-cp:8627fea \
+docker compose -p goso-full --project-directory /opt/omni/goso-full \
+  -f /opt/omni/goso-full/compose.yml -f /opt/omni/goso-full-deploy/override.yml \
+  config | grep -E '^  [a-z]|image:'
 ```
 
-Sau bước 3, `E_IMAGE_MISMATCH` và `E_IMAGE_MISSING` phải xanh; `E_DISK` vẫn 82% nên chạy
-`host-housekeeping.sh` trước khi vượt 85%.
+Kết quả đã đo trên bản sao:
+
+```text
+gateway        image: goso-full-gateway:8627fea-browser
+control-plane  image: goso-full-cp:8627fea
+backup         image: alpine:3.21
+```
+
+### 4.2 Preflight trên pin mới (đã chạy, `ok:true`)
+
+```bash
+GOSO_GATEWAY_IMAGE=goso-full-gateway:8627fea-browser GOSO_CP_IMAGE=goso-full-cp:8627fea \
+scripts/prod-preflight.sh \
+  --compose /opt/omni/goso-full/compose.yml \
+  --compose /opt/omni/goso-full-deploy/override.yml \
+  --project-dir /opt/omni/goso-full \
+  --git-dir /opt/omni/goso-full/src \
+  --backup-dir /opt/omni/backups/goso-full-pg \
+  --env-file /opt/omni/goso-full/.env --json
+# rc=0, "ok":true
+```
+
+### 4.3 Deploy = recreate (có downtime ngắn)
+
+`docker compose --dry-run up -d` trên VPS báo **Recreate** cả `goso-full-gateway` và
+`goso-full-cp` — vì config-hash của container hiện tại (996d50f3…) khác hash compose tính từ
+file (409a9ae5…). Tức hai container đang chạy được tạo từ một cấu hình không còn trên đĩa.
+
+Ước lượng: gateway + CP restart vài giây; Caddy trả 502 trong khoảng đó; `gateway-b` là orphan,
+không bị đụng (compose chỉ cảnh báo).
+
+```bash
+cd /opt/omni/goso-full/src
+COMPOSE=/opt/omni/goso-full/compose.yml \
+COMPOSE_EXTRA=/opt/omni/goso-full-deploy/override.yml \
+PROJECT_NAME=goso-full PROJECT_DIR=/opt/omni/goso-full \
+HEALTH_URL=http://127.0.0.1:18090/healthz READY_URL=http://127.0.0.1:18090/readyz \
+PREFLIGHT_ARGS="--backup-dir /opt/omni/backups/goso-full-pg --env-file /opt/omni/goso-full/.env --gateway-url http://127.0.0.1:18090/healthz --ready-url http://127.0.0.1:18090/readyz" \
+  scripts/deploy.sh --no-build
+```
+
+Quay lui: `scripts/deploy.sh --rollback` với cùng bộ biến (đọc `.deploy/state.env`).
+Nếu chưa kịp ghi state, dựng lại bằng `docker run`/compose với tag cũ `8627fea-browser` / `8627fea`.
+
+### 4.4 Vì sao lệnh đầu tiên của anh lỗi
+
+`install: unknown group docker` và `no such file: scripts/deploy.sh` vì lệnh chạy trên **macOS**
+(`~/ `), không phải VPS 2: macOS không có group `docker`, và repo/worktree không nằm ở `~/`.
+Toàn bộ §4 phải chạy **trong phiên SSH vào VPS 2**.
 
 ## 5. Kết luận
 

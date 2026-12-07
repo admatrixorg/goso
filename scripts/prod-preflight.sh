@@ -21,7 +21,8 @@ DOCKER=${DOCKER:-docker}
 CURL=${CURL:-curl}
 DF=${DF:-df}
 
-COMPOSE=compose.yml
+COMPOSE_FILES=
+COMPOSE_PROJECT=
 EXPECT_COMMIT=auto
 GIT_DIR=
 BACKUP_DIR=/opt/omni/backups/goso-full-pg
@@ -71,7 +72,8 @@ finish() {
 
 while [ $# -gt 0 ]; do
 	case "$1" in
-	--compose) COMPOSE=$2; shift 2 ;;
+	--compose) COMPOSE_FILES="$COMPOSE_FILES -f $2"; shift 2 ;;
+	--project-dir) COMPOSE_PROJECT="--project-directory $2"; shift 2 ;;
 	--expect-commit) EXPECT_COMMIT=$2; shift 2 ;;
 	--git-dir) GIT_DIR=$2; shift 2 ;;
 	--backup-dir) BACKUP_DIR=$2; shift 2 ;;
@@ -87,10 +89,11 @@ while [ $# -gt 0 ]; do
 done
 
 # --- E_COMPOSE -------------------------------------------------------------
-COMPOSE_OUT=$($DOCKER compose -f "$COMPOSE" config 2>/dev/null)
+[ -n "$COMPOSE_FILES" ] || COMPOSE_FILES="-f compose.yml"
+COMPOSE_OUT=$($DOCKER compose $COMPOSE_PROJECT $COMPOSE_FILES config 2>/dev/null)
 compose_rc=$?
 if [ "$compose_rc" -ne 0 ] || [ -z "$COMPOSE_OUT" ]; then
-	record E_COMPOSE false "docker compose config failed for $COMPOSE"
+	record E_COMPOSE false "docker compose config failed for $COMPOSE_FILES"
 	finish
 fi
 record E_COMPOSE true "compose parsed"
@@ -103,7 +106,7 @@ printf '%s\n' "$COMPOSE_OUT" | awk '
 ' >"$SERVICES"
 
 if [ ! -s "$SERVICES" ]; then
-	record E_COMPOSE false "no services with image in $COMPOSE"
+	record E_COMPOSE false "no services with image in $COMPOSE_FILES"
 	finish
 fi
 
@@ -127,7 +130,7 @@ while read -r svc img; do
 	fi
 	record E_IMAGE_MISSING true "$svc image present"
 
-	cid=$($DOCKER compose -f "$COMPOSE" ps -q "$svc" 2>/dev/null | head -n 1)
+	cid=$($DOCKER compose $COMPOSE_PROJECT $COMPOSE_FILES ps -q "$svc" 2>/dev/null | head -n 1)
 	if [ -z "$cid" ]; then
 		record E_IMAGE_MISMATCH false "$svc has no running container"
 		continue
