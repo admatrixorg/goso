@@ -93,27 +93,57 @@ func (s *Service) persistTelemetry(run store.Run, chat *agent.ChatResult, starte
 		}
 	}
 	seq := 0
-	addTimeline := func(kind string, payload any) {
-		detail := ""
-		if payload != nil {
-			if b, err := json.Marshal(payload); err == nil {
-				detail = string(b)
-			}
+	detailOf := func(payload any) string {
+		if payload == nil {
+			return ""
 		}
-		if err := ts.InsertRunTimeline(store.TimelineRow{
-			TenantID: run.TenantID, RunID: run.ID, Seq: seq, Kind: kind,
-			Detail: detail, CreatedAt: storeStamp(time.Now()),
-		}); err != nil {
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
+	// addTimeline writes one row in the GoClaw shape: item_type is the
+	// discriminator the parity harness counts, and the session/agent/channel
+	// columns ride along so a timeline row can be read without a join (T04).
+	addTimeline := func(row store.TimelineRow) {
+		row.TenantID = run.TenantID
+		row.RunID = run.ID
+		row.Seq = seq
+		row.SessionKey = run.SessionKey
+		row.AgentID = run.AgentID
+		row.Channel = run.Channel
+		if row.ItemType == "" {
+			row.ItemType = row.Kind
+		}
+		if row.TraceID == "" {
+			row.TraceID = traceID
+		}
+		if row.CreatedAt == "" {
+			row.CreatedAt = storeStamp(time.Now())
+		}
+		if err := ts.InsertRunTimeline(row); err != nil {
 			log.Printf("goso runservice: timeline %s/%d: %v", run.ID, seq, err)
 		}
 		seq++
 	}
-	addTimeline("run.status", map[string]any{"status": store.RunRunning})
+	addTimeline(store.TimelineRow{
+		Kind: "run.status", ItemType: "run.status", Status: store.RunRunning, Title: "run.status",
+		Detail: detailOf(map[string]any{"status": store.RunRunning}),
+	})
 	if chat != nil {
 		for _, tr := range chat.Trace {
-			addTimeline("tool.call", map[string]any{"name": tr.Tool, "connector": tr.Connector})
-			addTimeline("tool.result", map[string]any{
-				"name": tr.Tool, "status": tr.Status, "latency_ms": tr.LatencyMS, "error": tr.Error,
+			addTimeline(store.TimelineRow{
+				Kind: "tool.call", ItemType: "tool.call", ToolName: tr.Tool, Status: "called",
+				Title: tr.Tool, Preview: tr.Connector,
+				Detail: detailOf(map[string]any{"name": tr.Tool, "connector": tr.Connector}),
+			})
+			addTimeline(store.TimelineRow{
+				Kind: "tool.result", ItemType: "tool.result", ToolName: tr.Tool, Status: tr.Status,
+				Title: tr.Tool, Preview: tr.Error,
+				Detail: detailOf(map[string]any{
+					"name": tr.Tool, "status": tr.Status, "latency_ms": tr.LatencyMS, "error": tr.Error,
+				}),
 			})
 		}
 	}
@@ -121,7 +151,10 @@ func (s *Service) persistTelemetry(run store.Run, chat *agent.ChatResult, starte
 	if errText != "" {
 		final["error"] = errText
 	}
-	addTimeline("run.status", final)
+	addTimeline(store.TimelineRow{
+		Kind: "run.status", ItemType: "run.status", Status: status, Title: "run.status",
+		Preview: errText, Detail: detailOf(final),
+	})
 }
 
 func storeStamp(t time.Time) string {
