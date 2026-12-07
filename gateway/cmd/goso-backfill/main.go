@@ -24,6 +24,7 @@ type result struct {
 	UsageRollups  int            `json:"usage_rollups"`
 	TimelineRows  int            `json:"timeline_rows_enriched"`
 	SkillVersions int            `json:"skill_versions_seeded"`
+	ForeignKeys   any            `json:"foreign_keys,omitempty"`
 	ChannelInsts  int            `json:"channel_instances_synced"`
 	Counts        map[string]int `json:"counts"`
 }
@@ -35,6 +36,7 @@ func main() {
 	rollups := flag.Bool("usage-rollups", true, "aggregate usage_events into usage_event_rollups")
 	timeline := flag.Bool("timeline", true, "enrich run_timeline_items tool_name/status from detail JSON")
 	skillVersions := flag.Bool("skill-versions", true, "seed version 1 for skills that have no history")
+	fkCore := flag.Bool("fk-core", false, "add the core foreign keys on Postgres (SPEC 190 T10)")
 	instances := flag.Bool("channel-instances", true, "materialise channel_instances from channel_config rows")
 	verify := flag.Bool("verify", true, "print P0 table counts")
 	flag.Parse()
@@ -116,6 +118,18 @@ func main() {
 		rep.ChannelInsts = n
 		if err := sq.RecordDataMigration("backfill-channel-instances"); err != nil {
 			fmt.Fprintln(os.Stderr, "record channel instances:", err)
+			os.Exit(2)
+		}
+	}
+	if *fkCore && !*dry {
+		res, err := sq.EnsureCoreForeignKeys()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "foreign keys:", err)
+			os.Exit(2)
+		}
+		rep.ForeignKeys = res
+		if err := sq.RecordDataMigration("backfill-core-foreign-keys"); err != nil {
+			fmt.Fprintln(os.Stderr, "record foreign keys:", err)
 			os.Exit(2)
 		}
 	}
