@@ -18,7 +18,7 @@
 | T07 | Todo | Không có sidecar browser/MCP riêng |
 | T08 | Done (chờ gộp) | Import 61/61 MCP server từ GoClaw; connectors 38→**61**, disabled + cần chìa (QA `docs/qa/190-t08-mcp-import.md`) |
 | T09 | Done | PR #178 squash `cebcead`; seed **71 skill version** trên prod |
-| T10 | Todo | FK 7; 93 cột thời gian `text` |
+| T10 | Partial (chờ gộp) | Bước `goso-backfill -fk-core` thêm FK lõi trên Postgres (messages/sessions/runs/vault_links) sau khi kiểm orphan; cutover `timestamptz` còn mở |
 | T11 | Partial | Replica B chạy trên VPS 2 (healthy, 8 loop skip vì lease); tooling `deploy/gateway-replica.example.yml`; chờ soak 24h |
 | T12 | Done | PR #177 squash `2e9db4d`; label = commit đã kiểm trên cả gateway và CP |
 | T13 | Partial | Snapshot GoClaw khôi phục vào `goclaw_ref` trên VPS 2; `goso-parity -goclaw-dsn` chạy 7d; còn chốt KPI |
