@@ -11,7 +11,7 @@
 |---|---|---|
 | T01 | Partial | Artifact (image + compose + RUNBOOK) gộp `924c3f1` (#179); chưa bật hub trên VPS 2 vì cần chìa org + quyết định responder |
 | T02 | Done | PR #176 squash `c829301`; deploy VPS 2: **12 running / 15 stopped** |
-| T03 | Todo | T4.4 SPEC 187 bị bỏ qua; `subagent_tasks` 0 dòng |
+| T03 | Done (chờ gộp #181) | `subagent_tasks` store + claim nguyên tử + worker + async delegate; 4 test xanh |
 | T04 | Done | PR #175 squash `47535a9`; deploy VPS 2 `2e9db4d`; 39.946/39.946 timeline có `item_type`, parity 24h tool_calls 13 (QA `docs/qa/190-t04-telemetry-prod.md`) |
 | T05 | Todo | `vault_links` 390, `hook_executions` 2.500 |
 | T06 | Done | CP image `goso-full-cp:924c3f1` (label = commit, HTTP 200) |

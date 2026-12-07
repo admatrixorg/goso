@@ -257,7 +257,7 @@ func (svc *Service) delegate(ctx context.Context, agentID string, args map[strin
 		mode = "sync"
 	}
 	if mode == "async" {
-		id, kind := svc.enqueueAsync(agentID, toID, target.TenantID, msg)
+		id, kind := svc.enqueueAsync(ctx, agentID, toID, target.TenantID, msg)
 		return asJSON(map[string]any{"id": id, "kind": kind, "mode": "async"}), nil
 	}
 	if n := depth(ctx); n >= 2 {
@@ -314,7 +314,17 @@ func (svc *Service) linkAllows(fromID, toID string) error {
 	return errors.New("target agent is not linked: this agent may delegate only to its linked agents")
 }
 
-func (svc *Service) enqueueAsync(fromID, toID, tenantID, msg string) (id, kind string) {
+func (svc *Service) enqueueAsync(ctx context.Context, fromID, toID, tenantID, msg string) (id, kind string) {
+	// SPEC 190 T03: the durable queue is the primary path. The team mailbox and
+	// session fallbacks stay for stores without subagent_tasks or for failures.
+	if tasks := store.SubagentTasks(svc.Store); tasks != nil {
+		if task, err := tasks.CreateSubagentTask(store.SubagentTask{
+			TenantID: tenantID, ParentAgentID: fromID, ChildAgentID: toID,
+			Depth: depth(ctx), Prompt: msg,
+		}); err == nil {
+			return task.ID, "subagent"
+		}
+	}
 	if tm, err := svc.Store.TeamOfAgent(fromID); err == nil && tm != nil {
 		if other, err := svc.Store.TeamOfAgent(toID); err == nil && other != nil && other.ID == tm.ID {
 			m, err := svc.Store.CreateTeamMessage(store.TeamMessage{TeamID: tm.ID, FromAgentID: fromID, Body: msg})
@@ -423,7 +433,24 @@ func withTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 }
 
 func withDepth(ctx context.Context) context.Context {
-	return context.WithValue(ctx, depthKey{}, depth(ctx)+1)
+	return WithDepth(ctx, depth(ctx)+1)
+}
+
+// WithDepth seeds the delegation depth of a run that starts outside a chat
+// turn (the subagent worker). Every delegate call inside that run adds one.
+func WithDepth(ctx context.Context, n int) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if n < 0 {
+		n = 0
+	}
+	return context.WithValue(ctx, depthKey{}, n)
+}
+
+// Depth reports the delegation depth carried by ctx.
+func Depth(ctx context.Context) int {
+	return depth(ctx)
 }
 
 func depth(ctx context.Context) int {

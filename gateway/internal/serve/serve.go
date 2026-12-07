@@ -43,6 +43,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/secrets"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/store"
+	"github.com/mqglobal/goso/gateway/internal/subagentworker"
 	"github.com/mqglobal/goso/gateway/internal/team"
 	"github.com/mqglobal/goso/gateway/internal/tenant"
 )
@@ -203,7 +204,14 @@ func muxWithPairing(st store.StoreIface, version string, provider llm.Provider, 
 		<-ctx.Done()
 	})
 	httpapi.SetEventBusStats(func() any { return bus.Stats() })
-	runservice.SetDefault(runservice.New(st, rt).WithScheduler(sc).WithEvents(bus))
+	runSvc := runservice.New(st, rt).WithScheduler(sc).WithEvents(bus)
+	runservice.SetDefault(runSvc)
+	// SPEC 190 T03: one worker per replica runs queued delegations; the lease
+	// keeps two replicas from running the same task queue.
+	subagentQueue := subagentworker.New(st, runSvc, subagentworker.DefaultConfig())
+	go lease.Loop(context.Background(), st, "subagent-queue", func(ctx context.Context) {
+		subagentQueue.Start(ctx)
+	})
 	turnRunner := ChannelTurnRunner(rt)
 	channel.SetTurnRunner(turnRunner)
 	queueWorker := channelqueue.New(st, func(ctx context.Context, msg *store.ChannelMessage) error {
