@@ -1,0 +1,91 @@
+#!/bin/sh
+# fake-docker — docker giả cho scripts/tests (SPEC 191). Điều khiển bằng biến FAKE_*.
+set -u
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+if [ -n "${FAKE_DOCKER_LOG:-}" ]; then printf '%s %s\n' "$cmd" "$*" >>"$FAKE_DOCKER_LOG"; fi
+
+lookup() { # lookup <map-var> <key> <default>
+	map=${1:-}
+	key=${2:-}
+	def=${3:-}
+	if [ -n "$map" ] && [ -f "$map" ]; then
+		awk -v k="$key" '$1 == k { print $2; found = 1 } END { if (!found) print "" }' "$map"
+	else
+		printf '%s' "$def"
+	fi
+}
+
+case "$cmd" in
+compose)
+	sub=""
+	for a in "$@"; do
+		case "$a" in
+		config | ps) sub=$a; break ;;
+		esac
+	done
+	case "$sub" in
+	config)
+		if [ -n "${FAKE_COMPOSE_CONFIG_FILE:-}" ] && [ -f "$FAKE_COMPOSE_CONFIG_FILE" ]; then
+			cat "$FAKE_COMPOSE_CONFIG_FILE"
+		else
+			printf '%s\n' "${FAKE_COMPOSE_CONFIG:-}"
+		fi
+		exit "${FAKE_COMPOSE_EXIT:-0}"
+		;;
+	ps)
+		svc=""
+		prev=""
+		for a in "$@"; do
+			[ "$prev" = "-q" ] && svc=$a
+			prev=$a
+		done
+		echo "cid-$svc"
+		exit 0
+		;;
+	*) exit 0 ;;
+	esac
+	;;
+image)
+	exit "${FAKE_IMAGE_EXISTS:-0}"
+	;;
+inspect)
+	fmt=""
+	target=""
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		-f)
+			fmt=${2:-}
+			shift 2
+			;;
+		*)
+			target=$1
+			shift
+			;;
+		esac
+	done
+	svc=${target#cid-}
+	case "$fmt" in
+	*"Config.Image"*) lookup "${FAKE_IMAGE_MAP:-}" "$svc" "${FAKE_RUNNING_IMAGE:-}" ;;
+	*"org.opencontainers.image.revision"*) lookup "${FAKE_LABEL_MAP:-}" "$svc" "${FAKE_LABEL:-}" ;;
+	*"State.Health"*) lookup "${FAKE_HEALTH_MAP:-}" "$svc" "${FAKE_HEALTH:-healthy}" ;;
+	*) echo "" ;;
+	esac
+	exit "${FAKE_INSPECT_EXIT:-0}"
+	;;
+
+exec)
+	echo "${*:-}" >>"${FAKE_DOCKER_LOG:-/dev/null}"
+	case "${*:-}" in
+	*pg_restore*) cat >/dev/null ;;
+	esac
+	case "${*:-}" in
+	*"count(*)"*) echo "${FAKE_COUNT:-42}" ;;
+	esac
+	exit "${FAKE_EXEC_EXIT:-0}"
+	;;
+*)
+	exit 0
+	;;
+esac

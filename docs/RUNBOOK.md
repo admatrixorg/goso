@@ -411,3 +411,75 @@ docker run --rm --memory=768m --entrypoint /usr/bin/chromium goso-full-gateway:<
 
 Ghi chú: Chromium trong container in cảnh báo `dbus` — vô hại. Tool đã truyền
 `--headless --disable-gpu --no-sandbox`, timeout 20 s, stdout cap 64 KiB.
+## 11. Deploy / rollback / preflight / diễn tập restore (SPEC 191)
+
+Bốn lệnh dưới đây là toàn bộ đường vận hành. Không sửa compose tay trên máy: compose phải
+dùng `${GOSO_GATEWAY_IMAGE}` / `${GOSO_CP_IMAGE}`, nếu không `deploy.sh --check` sẽ từ chối
+(đây đúng là lỗi đã gặp: compose ghi `c40a8ab` trong khi máy chạy `8627fea`).
+
+### 11.1 Kiểm trước khi deploy
+
+```bash
+scripts/prod-preflight.sh \
+  --compose /opt/omni/goso-full/compose.yml \
+  --git-dir /opt/omni/goso-full/src \
+  --backup-dir /opt/omni/backups/goso-full-pg \
+  --env-file /opt/omni/goso-full/.env --json
+# {"ok":true,"checks":[...]}  → exit 0
+```
+
+Tám mã: `E_COMPOSE`, `E_IMAGE_MISSING`, `E_IMAGE_MISMATCH`, `E_PROVENANCE`,
+`E_HEALTH`, `E_BACKUP_STALE`, `E_DISK`, `E_TOKEN`.
+
+### 11.2 Deploy
+
+```bash
+cd /opt/omni/goso-full/src
+git fetch origin && git checkout main && git pull --ff-only
+PREFLIGHT_ARGS="--backup-dir /opt/omni/backups/goso-full-pg --env-file /opt/omni/goso-full/.env" \
+COMPOSE=/opt/omni/goso-full/compose.yml \
+  scripts/deploy.sh
+# cuối: deploy ok commit=<sha> gateway=... cp=...
+```
+
+Script dừng nếu: cây làm việc bẩn, compose pin tay, preflight đỏ, health/readyz không lên.
+Sau deploy nó ghi `.deploy/state.env` và chạy lại preflight; preflight đỏ thì tự rollback.
+
+### 11.3 Rollback
+
+```bash
+COMPOSE=/opt/omni/goso-full/compose.yml scripts/deploy.sh --rollback
+```
+
+Đọc `.deploy/state.env` (commit + hai image của lần deploy trước). Không có state thì từ chối.
+
+### 11.4 Diễn tập restore
+
+```bash
+scripts/restore-drill.sh --dump-dir /opt/omni/backups/goso-full-pg --db goso_drill
+# ==> counts: agents=... runs=...
+# ==> RTO=<giây>s
+```
+
+Khôi phục dump mới nhất vào `goso_drill`, đếm 5 bảng lõi, xoá DB nháp. Không bao giờ chạm `goso`.
+Chạy ngoài giờ, giữ `--keep` khi cần soi.
+
+### 11.5 Dọn đĩa
+
+```bash
+scripts/host-housekeeping.sh --log-dir /var/log/caddy          # xem trước
+scripts/host-housekeeping.sh --log-dir /var/log/caddy --apply  # thực thi
+```
+
+Chỉ xoá image/cache quá 168h và log quá 30 ngày; **không** xoá `*.dump`.
+
+### 11.6 Bảng tra sự cố
+
+| Triệu chứng | Kiểm | Xử lý |
+|---|---|---|
+| UI 502 | `docker ps` cp | `--rollback`, xem log cp |
+| `E_IMAGE_MISMATCH` | compose vs container | sửa compose về `${...}`, deploy lại |
+| `E_PROVENANCE` | label vs HEAD | build lại từ đúng commit |
+| `E_BACKUP_STALE` | cron pg backup | chạy tay `/opt/omni/goso-full-pg-backup.sh` |
+| `E_DISK` | `df -h /` | housekeeping, xoá image cũ |
+| 2 replica tranh lease | `pg_locks` advisory | dừng replica B, kiểm `GOSO_DATABASE_URL` |

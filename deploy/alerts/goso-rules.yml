@@ -1,0 +1,63 @@
+# goso-rules.yml — luật alert cho goso trên VPS 2 (SPEC 191 T05).
+#
+# Loki ruler đọc LogQL. Nạp bằng cách trỏ ruler vào thư mục này (xem README.md).
+# Không hardcode token/URL: kênh nhận cấu hình bằng env của Loki/Grafana.
+groups:
+  - name: goso-prod
+    interval: 1m
+    rules:
+      # 1. Cụm lỗi trong log gateway: 20 dòng error/5 phút.
+      - alert: GosoErrorBurst
+        expr: sum(count_over_time({container=~"goso-full-gateway.*"} | json | level="error" [5m])) > 20
+        for: 5m
+        labels:
+          severity: warning
+          service: goso
+        annotations:
+          summary: "goso gateway: >20 lỗi/5 phút"
+          description: "Xem log container goso-full-gateway; kiểm provider/LLM và /readyz."
+
+      # 2. Panic: một dòng là đủ.
+      - alert: GosoPanic
+        expr: count_over_time({container=~"goso-full-.*"} |~ "(?i)panic:|fatal error" [5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          service: goso
+        annotations:
+          summary: "goso: panic/fatal trong 5 phút"
+          description: "Giữ nguyên container, lấy log, rollback bằng scripts/deploy.sh --rollback."
+
+      # 3. Preflight báo đĩa: cron chạy prod-preflight.sh và ghi log, ruler bắt mã.
+      - alert: GosoDiskHigh
+        expr: count_over_time({job="goso-preflight"} |~ "E_DISK" [15m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          service: goso
+        annotations:
+          summary: "goso: / trên VPS 2 vượt ngưỡng đĩa"
+          description: "Chạy scripts/host-housekeeping.sh --apply sau khi xem dung lượng."
+
+      # 4. Preflight báo backup cũ.
+      - alert: GosoBackupStale
+        expr: count_over_time({job="goso-preflight"} |~ "E_BACKUP_STALE" [30m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          service: goso
+        annotations:
+          summary: "goso: dump Postgres quá hạn"
+          description: "Kiểm cron /opt/omni/goso-full-pg-backup.sh và dung lượng đĩa."
+
+      # 5. Hai replica tranh lease: không còn dòng skip trong 1 giờ (replica B chết
+      #    hoặc cả hai cùng tưởng mình giữ vòng nền).
+      - alert: GosoReplicaLeaseSilent
+        expr: sum(count_over_time({container="goso-full-gateway-b"} |= "another replica owns" [1h])) < 1
+        for: 10m
+        labels:
+          severity: warning
+          service: goso
+        annotations:
+          summary: "goso: replica B không ghi log lease trong 1 giờ"
+          description: "docker ps goso-full-gateway-b; kiểm pg_locks advisory."

@@ -1,0 +1,26 @@
+# cp-replica.example.yml — Control Plane thứ hai cho Caddy LB (SPEC 191 T04).
+#
+#   docker compose -p goso-full --project-directory /opt/omni/goso-full \
+#     -f /opt/omni/goso-full/compose.yml -f /opt/omni/goso-full-deploy/override.yml \
+#     -f deploy/cp-replica.yml up -d --no-deps --no-build control-plane-2
+#
+# Không mở port host: Caddy gọi thẳng trong mạng goso-full_default.
+# Cùng image, cùng GATEWAY_URL, cùng biến môi trường với control-plane chính.
+services:
+  control-plane-2:
+    image: ${GOSO_CP_IMAGE:?set the same tag as the primary control-plane}
+    container_name: goso-full-cp-2
+    restart: unless-stopped
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      PORT: "3000"
+    networks: [default]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+networks:
+  default:
+    external: true
+    name: ${GOSO_PROJECT_NETWORK:-goso-full_default}
