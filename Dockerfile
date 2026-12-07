@@ -12,7 +12,8 @@ RUN go mod download
 COPY gateway ./gateway
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-gateway ./gateway/cmd/goso-gateway \
 	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-backfill ./gateway/cmd/goso-backfill \
-	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-parity ./gateway/cmd/goso-parity
+	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-parity ./gateway/cmd/goso-parity \
+	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-zcrm-hub ./gateway/cmd/goso-zcrm-hub
 
 FROM alpine:3.21
 # Provenance: the running image names the commit it was built from, so
@@ -35,6 +36,7 @@ ENV PATH="/opt/pyenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin
 COPY --from=build /out/goso-gateway /usr/local/bin/goso-gateway
 COPY --from=build /out/goso-backfill /usr/local/bin/goso-backfill
 COPY --from=build /out/goso-parity /usr/local/bin/goso-parity
+COPY --from=build /out/goso-zcrm-hub /usr/local/bin/goso-zcrm-hub
 USER goso
 WORKDIR /data
 VOLUME /data

@@ -208,6 +208,38 @@ make verify
 
 Hợp đồng đầy đủ: `.planning/specs/188-zcrm-goclaw-bridge.md` §4. Dưới đây là phần vận hành.
 
+### 7.0 Hub ZaloCRM (SPEC 189 / SPEC 190 T01)
+
+ZaloCRM chỉ có **một** URL sự kiện và **một** chìa theo tổ chức. Hub đứng giữa, giữ chìa org,
+phát cho mỗi brain một chìa riêng và chọn **responder** cho từng hội thoại.
+
+```text
+ZaloCRM --ký(org)--> hub --ký(brain A)--> A (trả lời)
+                        \--ký(brain B)--> B (quan sát, event = message.observed)
+```
+
+Mẫu cấu hình: `deploy/zcrm-hub.example.json` (không chứa secret thật). Đặt bản thật ở
+`/opt/omni/goso-full/zcrm-hub.json` (mode 600) rồi trỏ `ZCRM_HUB_CONFIG` vào đó.
+
+```bash
+# 1. dựng hub cạnh stack ZaloCRM (image đã có binary goso-zcrm-hub)
+GOSO_IMAGE=goso-full-gateway:<commit> ZCRM_HUB_CONFIG=/opt/omni/goso-full/zcrm-hub.json \
+  docker compose -f <zcrm>/docker-compose.yml -f <goso>/compose.zcrm.yml up -d zcrm-hub
+
+# 2. kiểm hub sống
+curl -sS http://127.0.0.1:18800/healthz   # {"ok":true,"subscribers":2}
+
+# 3. đổi phía ZaloCRM (một dòng), rồi restart app
+#    .env: GOCLAW_BRIDGE_URL=http://goso-zcrm-hub:18800/zcrm/events
+docker compose -p zalocrm up -d --no-deps app
+
+# 4. xem ai trả lời
+docker logs --tail 50 goso-zcrm-hub
+```
+
+Quay lui: trả `GOCLAW_BRIDGE_URL` về GoClaw (hoặc goso trực tiếp), restart app, dừng `zcrm-hub`.
+Mất hub thì cả hai brain im — đó là lý do hub nằm cùng mạng nội bộ, không có cổng công khai.
+
 ### 7.1 Kiểm cầu đang sống
 
 ```bash
