@@ -207,3 +207,29 @@ func (s *Store) HookExecutionStats(tenant string) map[string]int {
 	}
 	return out
 }
+
+// InsertHookExecutionIfAbsent stores one ledger row and reports whether it was
+// new. The GoClaw id is kept (prefixed by the importer), so a re-run is a no-op
+// (SPEC 190 T05).
+func (s *SQLiteStore) InsertHookExecutionIfAbsent(e HookExecution) (bool, error) {
+	e.TenantID = NormalizeTenant(e.TenantID)
+	if strings.TrimSpace(e.ID) == "" {
+		return false, ErrNotFound
+	}
+	if e.Decision == "" {
+		e.Decision = "allow"
+	}
+	if e.CreatedAt == "" {
+		e.CreatedAt = formatTime(time.Now().UTC())
+	}
+	res, err := s.db.Exec(`INSERT INTO hook_executions(`+hookExecColumns+`)
+		SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?
+		WHERE NOT EXISTS (SELECT 1 FROM hook_executions WHERE id=?)`,
+		e.ID, e.TenantID, e.HookID, e.HookName, e.SessionID, e.Event, e.InputHash,
+		e.Decision, e.DurationMS, e.Retry, e.DedupKey, e.Error, e.CreatedAt, e.ID)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
