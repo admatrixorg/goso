@@ -12,7 +12,7 @@
 | T01 | Todo | Hub code đã gộp `87b8448` (SPEC 189); chưa lên VPS 2 |
 | T02 | Done (chờ gộp #176) | Manager mirror + `SyncChannelInstances` + `goso-backfill -channel-instances`; 4 test xanh |
 | T03 | Todo | T4.4 SPEC 187 bị bỏ qua; `subagent_tasks` 0 dòng |
-| T04 | Done | PR #175 squash `47535a9`; migration 11 + 5 test; timeline ghi đủ cột |
+| T04 | Done | PR #175 squash `47535a9`; deploy VPS 2 `2e9db4d`; 39.946/39.946 timeline có `item_type`, parity 24h tool_calls 13 (QA `docs/qa/190-t04-telemetry-prod.md`) |
 | T05 | Todo | `vault_links` 390, `hook_executions` 2.500 |
 | T06 | Todo | CP image `3cc12b7-login` (20/11) |
 | T07 | Todo | Không có sidecar browser/MCP riêng |
