@@ -19,9 +19,9 @@
 | T08 | Todo | MCP 39 so 61 |
 | T09 | Done | PR #178 squash `cebcead`; seed **71 skill version** trên prod |
 | T10 | Todo | FK 7; 93 cột thời gian `text` |
-| T11 | Todo | 1 replica |
+| T11 | Partial | Replica B chạy trên VPS 2 (healthy, 8 loop skip vì lease); tooling `deploy/gateway-replica.example.yml`; chờ soak 24h |
 | T12 | Done | PR #177 squash `2e9db4d`; label = commit đã kiểm trên cả gateway và CP |
-| T13 | Todo | Báo cáo T9.2 thiếu DSN GoClaw |
+| T13 | Partial | Snapshot GoClaw khôi phục vào `goclaw_ref` trên VPS 2; `goso-parity -goclaw-dsn` chạy 7d; còn chốt KPI |
 
 **Frontier hiện tại:** T03, T05, T07, T08, T10, T11, T13 (T01 chờ chìa org/quyết định; T02/T04/T06/T09/T12 Done).
 

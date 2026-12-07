@@ -344,3 +344,50 @@ Quay lui: `docker compose -p zalocrm stop goso`, bật lại GoClaw, trả `GOCL
 | chìa lệch | goso trả 401, ZaloCRM retry 5 lần rồi bỏ; `scripts/zcrm-smoke.sh` báo A1 |
 | kênh chưa bật/chưa gắn agent | goso trả 503; ZaloCRM giữ tin và gửi lại |
 | `crm_base_url` sai | agent trả lời nhưng không tới khách: log goso `zcrm reply refused` |
+## 8. Chạy 2 replica (SPEC 187 T9.1 / SPEC 190 T11)
+
+Hai gateway dùng chung Postgres và volume; advisory lease (Postgres) quyết định replica nào
+giữ từng vòng nền (cron, heartbeat, channel, queue, usage, consolidation). Replica còn lại
+ghi log `another replica owns this loop; skipping` và chỉ phục vụ HTTP.
+
+```bash
+# 1. replica thứ hai, không mở cổng host
+GOSO_GATEWAY_IMAGE=goso-full-gateway:<commit> \
+GOSO_PROJECT_NETWORK=<project>_default \
+  docker compose -f compose.yml -f deploy/gateway-replica.example.yml \
+  up -d --no-build gateway-b
+
+# 2. kiểm lease: mỗi vòng chỉ một chủ
+docker logs goso-full-gateway-b 2>&1 | grep -c "another replica owns"
+docker exec goso-full-pg psql -U goso -d goso -At -c \
+  "SELECT count(*), count(DISTINCT objid) FROM pg_locks WHERE locktype='advisory' AND granted;"
+# hai số bằng nhau = không có khoá trùng
+
+# 3. soak 24h rồi so số run/cron: không được tăng gấp đôi
+```
+
+Replica mặc định **chỉ chạy nền**: muốn nó nhận traffic qua LB thì phải chép đủ environment
+của primary (provider, SSRF, rate limit, WS origins), nếu không nó trả lời bằng provider `echo`.
+Quay lui: `docker compose ... stop gateway-b && docker rm goso-full-gateway-b`.
+
+## 9. Đo parity với GoClaw trên cùng cửa sổ (SPEC 190 T13)
+
+`goso-parity` in cùng bộ KPI cho hai DSN. Trên VPS 2 không có GoClaw sống, nên khôi phục một
+**snapshot** GoClaw vào database riêng rồi so:
+
+```bash
+# 1. trên máy có GoClaw, xuất plain SQL (đừng dùng -Fc: pg_restore 16 không đọc header của 17)
+pg_dump -d goclaw --no-owner --no-privileges -Fp -f /tmp/goclaw-ref.sql
+scp /tmp/goclaw-ref.sql devadmatrix@<vps>:/home/devadmatrix/
+
+# 2. khôi phục vào database goclaw_ref (không đụng goso)
+scripts/restore-goclaw-snapshot.sh /home/devadmatrix/goclaw-ref.sql goso-full-pg goclaw_ref
+
+# 3. so 7 ngày
+docker exec goso-full-gateway sh -c \
+  'goso-parity -goso-dsn "$GOSO_DATABASE_URL" \
+   -goclaw-dsn "postgres://goso:goso@goso-full-pg:5432/goclaw_ref?sslmode=disable" -window 7d'
+```
+
+Đọc kết quả: `runs`, `tool_calls`, `llm_calls` của goso chỉ tăng khi có việc thật chạy; số
+snapshot GoClaw lớn hơn vì nó ghi mỗi giờ một dòng. Snapshot là ảnh chụp, không phải GoClaw sống.
