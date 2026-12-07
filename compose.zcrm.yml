@@ -29,6 +29,24 @@
 name: zalocrm
 
 services:
+  # SPEC 189 hub: one org key here, one key per brain. ZaloCRM points at this
+  # service instead of at GoClaw, so adding a brain is a config line.
+  zcrm-hub:
+    image: ${GOSO_IMAGE:-goso-gateway:zcrm}
+    container_name: goso-zcrm-hub
+    restart: unless-stopped
+    entrypoint: ["goso-zcrm-hub"]
+    command: ["-config", "/etc/zcrm-hub.json"]
+    volumes:
+      - ${ZCRM_HUB_CONFIG:?set ZCRM_HUB_CONFIG to a hub json}:/etc/zcrm-hub.json:ro
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:18800/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   goso:
     image: ${GOSO_IMAGE:-goso-gateway:zcrm}
     container_name: goso
