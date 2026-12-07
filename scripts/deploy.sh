@@ -1,40 +1,78 @@
 #!/bin/sh
 # deploy.sh — build, tag and deploy goso by commit, with one-command rollback.
 #
-# SPEC 190 T12: the image records the commit it was built from, compose is told
-# which tag to run, and a failed deploy can go back to the previous tag.
+# SPEC 190 T12 + SPEC 191 T02: the image records the commit it was built from,
+# the deploy records the images it used, and a failed deploy rolls back.
 #
 #   scripts/deploy.sh                      # build HEAD, deploy
+#   scripts/deploy.sh --check              # validate compose + commit only
 #   scripts/deploy.sh --compose /path.yml  # deploy a specific compose file
 #   scripts/deploy.sh --no-build           # only compose up (images already built)
 #   scripts/deploy.sh --rollback           # return to the images saved last deploy
+#   scripts/deploy.sh --skip-preflight     # deploy without the preflight gate
 #
 # Environment:
-#   GATEWAY_IMAGE   default goso-full-gateway:<short-commit>
-#   CP_IMAGE        default goso-full-cp:<short-commit>
-#   HEALTH_URL      default http://127.0.0.1:8080/healthz
-#   READY_URL       default http://127.0.0.1:8080/readyz
+#   GATEWAY_IMAGE     default goso-full-gateway:<short-commit>
+#   CP_IMAGE          default goso-full-cp:<short-commit>
+#   HEALTH_URL        default http://127.0.0.1:8080/healthz
+#   READY_URL         default http://127.0.0.1:8080/readyz
+#   PREFLIGHT_ARGS    extra flags for scripts/prod-preflight.sh on this host
+#                     e.g. "--backup-dir /opt/omni/backups/goso-full-pg --env-file .env"
+#   COMPOSE_EXTRA     extra compose files, space separated (VPS 2 uses an override)
+#   PROJECT_NAME      docker compose -p (defaults to the compose "name:")
+#   PROJECT_DIR       docker compose --project-directory, needed when the compose
+#                     file lives outside the repo so relative paths still resolve
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 STATE_DIR="$ROOT/.deploy"
 PREV_FILE="$STATE_DIR/previous-images.env"
+STATE_FILE="$STATE_DIR/state.env"
+PREFLIGHT="$ROOT/scripts/prod-preflight.sh"
 
-COMPOSE=${COMPOSE:-$ROOT/compose.yml}
+COMPOSE_FILES=${COMPOSE:-$ROOT/compose.yml}
+COMPOSE_SET=0
 DO_BUILD=1
 DO_ROLLBACK=0
+DO_CHECK=0
+SKIP_PREFLIGHT=0
 while [ $# -gt 0 ]; do
 	case "$1" in
-	--compose) COMPOSE=$2; shift 2 ;;
+	--compose)
+		if [ "$COMPOSE_SET" = "0" ]; then
+			COMPOSE_FILES=$2
+			COMPOSE_SET=1
+		else
+			COMPOSE_FILES="$COMPOSE_FILES $2"
+		fi
+		shift 2
+		;;
 	--no-build) DO_BUILD=0; shift ;;
 	--rollback) DO_ROLLBACK=1; DO_BUILD=0; shift ;;
-	-h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+	--check) DO_CHECK=1; DO_BUILD=0; shift ;;
+	--skip-preflight) SKIP_PREFLIGHT=1; shift ;;
+	-h | --help) sed -n '2,20p' "$0"; exit 0 ;;
 	*) echo "unknown flag: $1" >&2; exit 2 ;;
 	esac
 done
 
 mkdir -p "$STATE_DIR"
+
+# VPS 2 keeps compose outside the repo and merges an override, so every compose
+# call needs the same -p / --project-directory / -f chain.
+COMPOSE_FILES="$COMPOSE_FILES ${COMPOSE_EXTRA:-}"
+COMPOSE_ARGS=""
+if [ -n "${PROJECT_NAME:-}" ]; then
+	COMPOSE_ARGS="$COMPOSE_ARGS -p $PROJECT_NAME"
+fi
+if [ -n "${PROJECT_DIR:-}" ]; then
+	COMPOSE_ARGS="$COMPOSE_ARGS --project-directory $PROJECT_DIR"
+fi
+for f in $COMPOSE_FILES; do
+	[ -n "$f" ] || continue
+	COMPOSE_ARGS="$COMPOSE_ARGS -f $f"
+done
 
 label_of() {
 	docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$1" 2>/dev/null || true
@@ -44,14 +82,73 @@ current_image() {
 	docker inspect -f '{{.Config.Image}}' "$1" 2>/dev/null || true
 }
 
+# A hand-edited compose that pins a tag by hand is the failure SPEC 191 T01 found
+# on VPS 2: the file said c40a8ab while the host ran 8627fea. Refuse to deploy it.
+check_compose_pins() {
+	for f in $COMPOSE_FILES; do
+		[ -n "$f" ] || continue
+		if [ ! -f "$f" ]; then
+			echo "compose file not found: $f" >&2
+			return 2
+		fi
+		pins=$(grep -nE '^[[:space:]]*image:[[:space:]]*['\''"]?goso-[a-z0-9-]+:[0-9a-f]{7,}' "$f" 2>/dev/null || true)
+		if [ -n "$pins" ]; then
+			echo "compose hardcodes an image tag; use \${GOSO_GATEWAY_IMAGE}/\${GOSO_CP_IMAGE} so the deploy picks the tag:" >&2
+			printf '%s: %s\n' "$f" "$pins" >&2
+			return 2
+		fi
+	done
+	return 0
+}
+
 save_previous() {
 	gw=$(current_image goso-full-gateway)
 	cp=$(current_image goso-full-cp)
 	printf 'GATEWAY_IMAGE=%s\nCP_IMAGE=%s\n' "$gw" "$cp" >"$PREV_FILE"
 }
 
+write_state() {
+	{
+		printf 'GOSO_DEPLOY_COMMIT=%s\n' "$COMMIT"
+		printf 'GOSO_DEPLOY_SHORT=%s\n' "$SHORT"
+		printf 'GATEWAY_IMAGE=%s\n' "$GATEWAY_IMAGE"
+		printf 'CP_IMAGE=%s\n' "$CP_IMAGE"
+		printf 'DEPLOYED_AT=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+		printf 'DEPLOY_HOST=%s\n' "$(hostname 2>/dev/null || echo unknown)"
+	} >"$STATE_FILE"
+}
+
+run_preflight() {
+	stage=$1
+	if [ "$SKIP_PREFLIGHT" = 1 ]; then
+		echo "==> preflight ($stage) skipped by --skip-preflight"
+		return 0
+	fi
+	if [ ! -f "$PREFLIGHT" ]; then
+		echo "==> preflight ($stage) not present, skipping"
+		return 0
+	fi
+	echo "==> preflight ($stage)"
+	# Preflight resolves the compose file, so the image variables must be in scope.
+	# shellcheck disable=SC2086
+	pf_files=""
+	for f in $COMPOSE_FILES; do
+		[ -n "$f" ] && pf_files="$pf_files --compose $f"
+	done
+	[ -n "${PROJECT_DIR:-}" ] && pf_files="$pf_files --project-dir $PROJECT_DIR"
+	if GOSO_GATEWAY_IMAGE="$GATEWAY_IMAGE" GOSO_CP_IMAGE="$CP_IMAGE" \
+		sh "$PREFLIGHT" $pf_files --git-dir "$ROOT" ${PREFLIGHT_ARGS:-}; then
+		return 0
+	fi
+	echo "preflight ($stage) failed" >&2
+	return 1
+}
+
 compose_up() {
-	GOSO_GATEWAY_IMAGE=$1 GOSO_CP_IMAGE=$2 docker compose -f "$COMPOSE" up -d $3
+	# --no-build keeps a tag-only redeploy from rebuilding when build: is present.
+	no_build=""
+	[ "$DO_BUILD" = "1" ] || no_build="--no-build"
+	GOSO_GATEWAY_IMAGE=$1 GOSO_CP_IMAGE=$2 docker compose $COMPOSE_ARGS up -d $no_build $3
 }
 
 wait_health() {
@@ -68,17 +165,47 @@ wait_health() {
 	return 1
 }
 
-if [ "$DO_ROLLBACK" = 1 ]; then
-	if [ ! -f "$PREV_FILE" ]; then
-		echo "no previous images recorded in $PREV_FILE" >&2
+resolve_images() {
+	GOSO_GATEWAY_IMAGE=${GATEWAY_IMAGE:-goso-full-gateway:$(git rev-parse --short HEAD)} \
+		GOSO_CP_IMAGE=${CP_IMAGE:-goso-full-cp:$(git rev-parse --short HEAD)} \
+		docker compose $COMPOSE_ARGS config 2>/dev/null |
+		awk '/^[[:space:]]+image:/ { print $2 }'
+}
+
+do_rollback() {
+	if [ -f "$STATE_FILE" ]; then
+		# shellcheck disable=SC1090
+		. "$STATE_FILE"
+	elif [ -f "$PREV_FILE" ]; then
+		# shellcheck disable=SC1090
+		. "$PREV_FILE"
+	else
+		echo "no deploy state in $STATE_FILE or $PREV_FILE; cannot roll back" >&2
 		exit 2
 	fi
-	# shellcheck disable=SC1090
-	. "$PREV_FILE"
 	echo "==> rollback gateway=$GATEWAY_IMAGE cp=$CP_IMAGE"
 	compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "gateway control-plane"
 	wait_health "${READY_URL:-http://127.0.0.1:8080/readyz}"
 	echo "==> rollback OK"
+}
+
+# --check: validate compose and tags without touching a container.
+if [ "$DO_CHECK" = 1 ]; then
+	check_compose_pins || exit 2
+	GIT_COMMIT=$(git rev-parse HEAD)
+	images=$(resolve_images) || true
+	if [ -z "$images" ]; then
+		echo "compose did not resolve any image: $COMPOSE_FILES" >&2
+		exit 2
+	fi
+	echo "==> compose $COMPOSE_FILES resolves:"
+	printf '%s\n' "$images" | sed 's/^/    /'
+	echo "==> check OK commit=$GIT_COMMIT"
+	exit 0
+fi
+
+if [ "$DO_ROLLBACK" = 1 ]; then
+	do_rollback
 	exit 0
 fi
 
@@ -89,10 +216,13 @@ if [ "$DO_BUILD" = 1 ]; then
 		echo "working tree is dirty; commit before deploying" >&2
 		exit 2
 	fi
+	check_compose_pins || exit 2
 	save_previous
 	DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 	GATEWAY_IMAGE=${GATEWAY_IMAGE:-goso-full-gateway:$SHORT}
 	CP_IMAGE=${CP_IMAGE:-goso-full-cp:$SHORT}
+	export GATEWAY_IMAGE CP_IMAGE
+	run_preflight before || exit 1
 	echo "==> build gateway $GATEWAY_IMAGE @ $SHORT"
 	docker build --build-arg GIT_COMMIT="$COMMIT" --build-arg BUILD_DATE="$DATE" -t "$GATEWAY_IMAGE" .
 	echo "==> build control plane $CP_IMAGE @ $SHORT"
@@ -104,10 +234,23 @@ if [ "$DO_BUILD" = 1 ]; then
 			exit 1
 		fi
 	done
+else
+	GATEWAY_IMAGE=${GATEWAY_IMAGE:-$(current_image goso-full-gateway)}
+	CP_IMAGE=${CP_IMAGE:-$(current_image goso-full-cp)}
+	export GATEWAY_IMAGE CP_IMAGE
 fi
 
 echo "==> deploy gateway=$GATEWAY_IMAGE cp=$CP_IMAGE"
 compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "gateway control-plane"
 wait_health "${HEALTH_URL:-http://127.0.0.1:8080/healthz}"
 wait_health "${READY_URL:-http://127.0.0.1:8080/readyz}"
-echo "==> deploy OK: $SHORT"
+
+write_state
+
+if ! run_preflight after; then
+	echo "==> preflight failed after deploy; rolling back" >&2
+	do_rollback
+	exit 1
+fi
+
+echo "deploy ok commit=$COMMIT gateway=$GATEWAY_IMAGE cp=$CP_IMAGE"

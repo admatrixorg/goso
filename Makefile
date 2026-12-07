@@ -1,12 +1,12 @@
 # GOSO — Makefile (Harness)
 
-.PHONY: verify lint vet fmt fmt-fix test build doctor version help mcp-verify scan e2e smoke package-desktop bench-memory-vi
+.PHONY: verify lint vet fmt fmt-fix test test-scripts build doctor version help mcp-verify scan e2e smoke package-desktop bench-memory-vi
 
 help:
-	@echo "Targets: verify | lint | vet | fmt | test | bench-memory-vi | mcp-verify | scan | e2e | build | smoke | package-desktop"
+	@echo "Targets: verify | lint | vet | fmt | test | test-scripts | bench-memory-vi | mcp-verify | scan | e2e | build | smoke | package-desktop"
 
 # vet + fmt + test + mcp + gitleaks/semgrep (if installed) + e2e
-verify: vet fmt test mcp-verify scan e2e
+verify: vet fmt test test-scripts mcp-verify scan e2e
 	@echo "==> verify: OK"
 
 mcp-verify:
@@ -45,6 +45,10 @@ endif
 
 bench-memory-vi:
 	go test ./gateway/memorybench -count=1 -timeout 15m -v
+
+# SPEC 191: shell scripts run against fake docker/curl/df, no host needed.
+test-scripts:
+	@sh scripts/tests/run.sh
 
 scan:
 	@sh scripts/scan.sh

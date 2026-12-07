@@ -1,0 +1,7 @@
+#!/bin/sh
+# fake-curl — luôn trả mã trong FAKE_CURL_EXIT (mặc định 0).
+set -u
+if [ -n "${FAKE_CURL_LOG:-}" ]; then
+	printf '%s\n' "$*" >>"$FAKE_CURL_LOG"
+fi
+exit "${FAKE_CURL_EXIT:-0}"
