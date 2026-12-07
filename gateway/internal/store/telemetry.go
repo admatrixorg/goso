@@ -75,15 +75,40 @@ type SpanRow struct {
 	Level         string  `json:"level,omitempty"`
 }
 
-// TimelineRow is one run timeline entry.
+// TimelineRow is one run timeline entry. Kind/Detail are the historical
+// GOSO columns; ItemType/ToolName/Status and the session columns mirror the
+// GoClaw run_timeline_items shape so the parity harness and the run detail
+// page read the same fields GoClaw writes (SPEC 190 T04).
 type TimelineRow struct {
-	ID        string `json:"id"`
-	TenantID  string `json:"-"`
-	RunID     string `json:"run_id"`
-	Seq       int    `json:"seq"`
-	Kind      string `json:"kind"`
-	Detail    string `json:"detail,omitempty"`
-	CreatedAt string `json:"created_at"`
+	ID         string `json:"id"`
+	TenantID   string `json:"-"`
+	RunID      string `json:"run_id"`
+	Seq        int    `json:"seq"`
+	Kind       string `json:"kind"`
+	Detail     string `json:"detail,omitempty"`
+	SessionKey string `json:"session_key,omitempty"`
+	AgentID    string `json:"agent_id,omitempty"`
+	UserID     string `json:"user_id,omitempty"`
+	Channel    string `json:"channel,omitempty"`
+	ChatID     string `json:"chat_id,omitempty"`
+	ItemType   string `json:"item_type,omitempty"`
+	Status     string `json:"status,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Preview    string `json:"preview,omitempty"`
+	Content    string `json:"content,omitempty"`
+	ToolName   string `json:"tool_name,omitempty"`
+	ToolCallID string `json:"tool_call_id,omitempty"`
+	TraceID    string `json:"trace_id,omitempty"`
+	SpanID     string `json:"span_id,omitempty"`
+	Metadata   string `json:"metadata,omitempty"`
+	CreatedAt  string `json:"created_at"`
+}
+
+func (t TimelineRow) itemType() string {
+	if v := strings.TrimSpace(t.ItemType); v != "" {
+		return v
+	}
+	return strings.TrimSpace(t.Kind)
 }
 
 // TelemetryStore is the trace, span, activity and timeline capability.
@@ -367,11 +392,20 @@ func (s *SQLiteStore) InsertRunTimeline(t TimelineRow) error {
 	if t.ID == "" {
 		t.ID = "tl_" + newID()
 	}
+	if strings.TrimSpace(t.ItemType) == "" {
+		t.ItemType = t.itemType()
+	}
 	if t.CreatedAt == "" {
 		t.CreatedAt = formatTime(time.Now().UTC())
 	}
-	_, err := s.db.Exec(`INSERT INTO run_timeline_items(id, tenant_id, run_id, seq, kind, detail, created_at) VALUES(?,?,?,?,?,?,?)`,
-		t.ID, t.TenantID, t.RunID, t.Seq, t.Kind, t.Detail, t.CreatedAt)
+	_, err := s.db.Exec(`INSERT INTO run_timeline_items(
+		id, tenant_id, run_id, seq, kind, detail, created_at,
+		session_key, agent_id, user_id, channel, chat_id, item_type, status, title, preview, content,
+		tool_name, tool_call_id, trace_id, span_id, metadata)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		t.ID, t.TenantID, t.RunID, t.Seq, t.Kind, t.Detail, t.CreatedAt,
+		t.SessionKey, t.AgentID, t.UserID, t.Channel, t.ChatID, t.ItemType, t.Status,
+		t.Title, t.Preview, t.Content, t.ToolName, t.ToolCallID, t.TraceID, t.SpanID, t.Metadata)
 	return err
 }
 
@@ -379,7 +413,10 @@ func (s *SQLiteStore) ListRunTimeline(tenant, runID string, limit int) []*Timeli
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
-	rows, err := s.db.Query(`SELECT id, tenant_id, run_id, seq, kind, detail, created_at FROM run_timeline_items WHERE tenant_id=? AND run_id=? ORDER BY seq LIMIT ?`,
+	rows, err := s.db.Query(`SELECT id, tenant_id, run_id, seq, kind, detail, created_at,
+		session_key, agent_id, user_id, channel, chat_id, item_type, status, title, preview, content,
+		tool_name, tool_call_id, trace_id, span_id, metadata
+		FROM run_timeline_items WHERE tenant_id=? AND run_id=? ORDER BY seq LIMIT ?`,
 		NormalizeTenant(tenant), strings.TrimSpace(runID), limit)
 	if err != nil {
 		return []*TimelineRow{}
@@ -388,7 +425,10 @@ func (s *SQLiteStore) ListRunTimeline(tenant, runID string, limit int) []*Timeli
 	out := []*TimelineRow{}
 	for rows.Next() {
 		var t TimelineRow
-		if rows.Scan(&t.ID, &t.TenantID, &t.RunID, &t.Seq, &t.Kind, &t.Detail, &t.CreatedAt) != nil {
+		if rows.Scan(&t.ID, &t.TenantID, &t.RunID, &t.Seq, &t.Kind, &t.Detail, &t.CreatedAt,
+			&t.SessionKey, &t.AgentID, &t.UserID, &t.Channel, &t.ChatID, &t.ItemType, &t.Status,
+			&t.Title, &t.Preview, &t.Content, &t.ToolName, &t.ToolCallID, &t.TraceID, &t.SpanID,
+			&t.Metadata) != nil {
 			continue
 		}
 		out = append(out, &t)

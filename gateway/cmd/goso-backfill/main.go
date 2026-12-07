@@ -20,6 +20,7 @@ type result struct {
 	DryRun       bool           `json:"dry_run"`
 	VaultLinks   int            `json:"vault_links_inserted"`
 	UsageRollups int            `json:"usage_rollups"`
+	TimelineRows int            `json:"timeline_rows_enriched"`
 	Counts       map[string]int `json:"counts"`
 }
 
@@ -28,6 +29,7 @@ func main() {
 	dry := flag.Bool("dry-run", false, "measure only, do not write")
 	vault := flag.Bool("vault-links", true, "materialise [[links]] from vault bodies")
 	rollups := flag.Bool("usage-rollups", true, "aggregate usage_events into usage_event_rollups")
+	timeline := flag.Bool("timeline", true, "enrich run_timeline_items tool_name/status from detail JSON")
 	verify := flag.Bool("verify", true, "print P0 table counts")
 	flag.Parse()
 	if strings.TrimSpace(*dsn) == "" {
@@ -72,6 +74,18 @@ func main() {
 		rep.UsageRollups = n
 		if err := sq.RecordDataMigration("backfill-usage-rollups"); err != nil {
 			fmt.Fprintln(os.Stderr, "record usage rollups:", err)
+			os.Exit(2)
+		}
+	}
+	if *timeline && !*dry {
+		n, err := sq.BackfillTimelineEnrich()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "timeline enrich:", err)
+			os.Exit(2)
+		}
+		rep.TimelineRows = n
+		if err := sq.RecordDataMigration("backfill-timeline-enrich"); err != nil {
+			fmt.Fprintln(os.Stderr, "record timeline enrich:", err)
 			os.Exit(2)
 		}
 	}

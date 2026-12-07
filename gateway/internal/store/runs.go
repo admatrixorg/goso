@@ -94,6 +94,7 @@ func storeMigrations() []schemamigrate.Migration {
 	out = append(out, opsTablesMigration)
 	out = append(out, opsIndexesMigration)
 	out = append(out, channelBridgeMigration)
+	out = append(out, timelineEnrichMigration)
 	return out
 }
 
