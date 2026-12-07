@@ -1,9 +1,9 @@
 <!-- Sinh bởi kanban/render.py từ kanban/data.json. Đừng sửa tay. -->
 # Kanban Board: goso
 
-- **Repo:** [admatrixorg/goso](https://github.com/admatrixorg/goso) · **Cập nhật:** `2026-12-07 15:05 UTC+7` · **`main`:** [`602ec24`](https://github.com/admatrixorg/goso/commit/602ec24)
-- **Tổng:** `61` PR gộp trong 7 ngày, `5` PR đang mở
-- **Điểm nghẽn số 1:** In Review 1 (#187 T10 verify) + 4 PR cũ tháng 11; SPEC 190 đã gộp T02–T09, T11/T12/T13 tooling.
+- **Repo:** [admatrixorg/goso](https://github.com/admatrixorg/goso) · **Cập nhật:** `2026-12-07 15:35 UTC+7` · **`main`:** [`8e588eb`](https://github.com/admatrixorg/goso/commit/8e588eb)
+- **Tổng:** `63` PR gộp trong 7 ngày, `4` PR đang mở
+- **Điểm nghẽn số 1:** Không còn PR SPEC 190 mở; 4 PR cũ từ tháng 11. Phần kỹ thuật hai lớp đã xong — chờ external: soak 24h (T11), traffic thật (T13), chìa org/responder (T01).
 - **Nguồn dữ liệu:** [`data.json`](data.json) · **Bảng web:** [`web/index.html`](web/index.html)
 
 ## 1. 📋 To Do (`0`)

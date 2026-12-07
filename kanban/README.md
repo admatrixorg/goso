@@ -3,7 +3,7 @@
 
 Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent đọc bảng này đầu phiên để biết repo đang có gì và tới đâu.
 
-- **Cập nhật:** `2026-12-07 15:05 UTC+7` · **`main`:** [`602ec24`](https://github.com/admatrixorg/goso/commit/602ec24)
+- **Cập nhật:** `2026-12-07 15:35 UTC+7` · **`main`:** [`8e588eb`](https://github.com/admatrixorg/goso/commit/8e588eb)
 - **Nguồn dữ liệu duy nhất:** [`kanban/data.json`](data.json)
 - **Bản web** (lọc owner/stream, điểm nghẽn, sáng/tối): mở [`kanban/web/index.html`](web/index.html) — mở thẳng tệp cũng chạy (dữ liệu nhúng trong `web/data.js`).
 - **Bản chi tiết theo cột:** [`kanban/chi-tiet.md`](chi-tiet.md)
@@ -14,9 +14,9 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 
 | `main` | PR đã gộp 7 ngày | PR đang mở | Doing / WIP | Điểm nghẽn |
 | --- | --- | --- | --- | --- |
-| [`602ec24`](https://github.com/admatrixorg/goso/commit/602ec24) | `61` | `5` | `1/4` | **In Review 6/4 — vượt WIP** |
+| [`8e588eb`](https://github.com/admatrixorg/goso/commit/8e588eb) | `63` | `4` | `1/4` | **In Review 6/4 — vượt WIP** |
 
-> **Điểm nghẽn số 1:** In Review 1 (#187 T10 verify) + 4 PR cũ tháng 11; SPEC 190 đã gộp T02–T09, T11/T12/T13 tooling.
+> **Điểm nghẽn số 1:** Không còn PR SPEC 190 mở; 4 PR cũ từ tháng 11. Phần kỹ thuật hai lớp đã xong — chờ external: soak 24h (T11), traffic thật (T13), chìa org/responder (T01).
 
 ## Luồng Kanban
 
