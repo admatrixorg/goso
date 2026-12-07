@@ -13,7 +13,8 @@ COPY gateway ./gateway
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-gateway ./gateway/cmd/goso-gateway \
 	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-backfill ./gateway/cmd/goso-backfill \
 	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-parity ./gateway/cmd/goso-parity \
-	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-zcrm-hub ./gateway/cmd/goso-zcrm-hub
+	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-zcrm-hub ./gateway/cmd/goso-zcrm-hub \
+	&& CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/goso-vault-links-import ./gateway/cmd/goso-vault-links-import
 
 FROM alpine:3.21
 # Provenance: the running image names the commit it was built from, so
@@ -37,6 +38,7 @@ COPY --from=build /out/goso-gateway /usr/local/bin/goso-gateway
 COPY --from=build /out/goso-backfill /usr/local/bin/goso-backfill
 COPY --from=build /out/goso-parity /usr/local/bin/goso-parity
 COPY --from=build /out/goso-zcrm-hub /usr/local/bin/goso-zcrm-hub
+COPY --from=build /out/goso-vault-links-import /usr/local/bin/goso-vault-links-import
 USER goso
 WORKDIR /data
 VOLUME /data

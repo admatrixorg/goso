@@ -13,7 +13,7 @@
 | T02 | Done | PR #176 squash `c829301`; deploy VPS 2: **12 running / 15 stopped** |
 | T03 | Done (chờ gộp #181) | `subagent_tasks` store + claim nguyên tử + worker + async delegate; 4 test xanh |
 | T04 | Done | PR #175 squash `47535a9`; deploy VPS 2 `2e9db4d`; 39.946/39.946 timeline có `item_type`, parity 24h tool_calls 13 (QA `docs/qa/190-t04-telemetry-prod.md`) |
-| T05 | Todo | `vault_links` 390, `hook_executions` 2.500 |
+| T05 | Partial | `goso-vault-links-import` + script export GoClaw (3.372 link JSONL); chờ chạy prod; `hook_executions` importer chưa viết |
 | T06 | Done | CP image `goso-full-cp:924c3f1` (label = commit, HTTP 200) |
 | T07 | Todo | Không có sidecar browser/MCP riêng |
 | T08 | Todo | MCP 39 so 61 |
