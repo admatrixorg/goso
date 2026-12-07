@@ -12,9 +12,13 @@ name: goso
 
 services:
   gateway:
+    # Tag the local build so deploy can pin a commit (SPEC 190 T12).
+    image: ${GOSO_GATEWAY_IMAGE:-goso-gateway:dev}
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        GIT_COMMIT: ${GOSO_GIT_COMMIT:-unknown}
     ports:
       - "8080:8080"
     volumes:
@@ -80,9 +84,12 @@ services:
       start_period: 8s
 
   control-plane:
+    image: ${GOSO_CP_IMAGE:-goso-control-plane:dev}
     build:
       context: ./control-plane
       dockerfile: Dockerfile
+      args:
+        GIT_COMMIT: ${GOSO_GIT_COMMIT:-unknown}
     ports:
       - "3000:3000"
     environment:
