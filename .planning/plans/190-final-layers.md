@@ -15,8 +15,8 @@
 | T04 | Done | PR #175 squash `47535a9`; deploy VPS 2 `2e9db4d`; 39.946/39.946 timeline có `item_type`, parity 24h tool_calls 13 (QA `docs/qa/190-t04-telemetry-prod.md`) |
 | T05 | Done | PR #182 squash `6eeef18`; prod: `vault_links` 390→**2.616**, `hook_executions` 2.500→**16.998** (QA `docs/qa/190-t03-t05-t11-t13-prod.md`) |
 | T06 | Done | CP image `goso-full-cp:924c3f1` (label = commit, HTTP 200) |
-| T07 | Todo | Không có sidecar browser/MCP riêng |
-| T08 | Done (chờ gộp) | Import 61/61 MCP server từ GoClaw; connectors 38→**61**, disabled + cần chìa (QA `docs/qa/190-t08-mcp-import.md`) |
+| T07 | Partial (chờ gộp) | Chromium opt-in `WITH_BROWSER=1` (image 1,38 GB) đã build + tải được trang trên VPS; chưa bật prod vì cần nâng mem_limit (QA `docs/qa/190-t07-browser.md`) |
+| T08 | Done | PR #184 squash `e9b813d`; connectors 38→**61** (QA `docs/qa/190-t08-mcp-import.md`) |
 | T09 | Done | PR #178 squash `cebcead`; seed **71 skill version** trên prod |
 | T10 | Todo | FK 7; 93 cột thời gian `text` |
 | T11 | Partial | Replica B chạy trên VPS 2 (healthy, 8 loop skip vì lease); tooling `deploy/gateway-replica.example.yml`; chờ soak 24h |

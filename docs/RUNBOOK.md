@@ -391,3 +391,23 @@ docker exec goso-full-gateway sh -c \
 
 Đọc kết quả: `runs`, `tool_calls`, `llm_calls` của goso chỉ tăng khi có việc thật chạy; số
 snapshot GoClaw lớn hơn vì nó ghi mỗi giờ một dòng. Snapshot là ảnh chụp, không phải GoClaw sống.
+
+## 10. Bật tool browser (SPEC 190 T07)
+
+Tool `browser` chạy Chromium ngay trong container gateway. Chromium là **opt-in** vì làm image
+tăng khoảng 1 GB; image mặc định vẫn gọn và tool trả `not_configured`.
+
+```bash
+# build có browser (prod)
+docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD) --build-arg WITH_BROWSER=1 \
+  -t goso-full-gateway:<commit> .
+
+# kiểm Chromium chạy được và tải được trang
+docker run --rm --memory=768m --entrypoint /usr/bin/chromium goso-full-gateway:<commit> \
+  --headless --disable-gpu --no-sandbox --dump-dom https://example.com | head -c 200
+
+# khi chạy prod: nâng mem_limit gateway lên >= 1.5g (chromium + gateway)
+```
+
+Ghi chú: Chromium trong container in cảnh báo `dbus` — vô hại. Tool đã truyền
+`--headless --disable-gpu --no-sandbox`, timeout 20 s, stdout cap 64 KiB.
