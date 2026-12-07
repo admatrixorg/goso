@@ -3,12 +3,12 @@
     "name": "goso",
     "repo": "admatrixorg/goso",
     "repo_url": "https://github.com/admatrixorg/goso",
-    "main_commit": "602ec24",
-    "main_url": "https://github.com/admatrixorg/goso/commit/602ec24",
-    "prs_merged": 61,
-    "prs_open": 5,
-    "updated_at": "2026-12-07 15:05 UTC+7",
-    "bottleneck_summary": "In Review 1 (#187 T10 verify) + 4 PR cũ tháng 11; SPEC 190 đã gộp T02–T09, T11/T12/T13 tooling.",
+    "main_commit": "8e588eb",
+    "main_url": "https://github.com/admatrixorg/goso/commit/8e588eb",
+    "prs_merged": 63,
+    "prs_open": 4,
+    "updated_at": "2026-12-07 15:35 UTC+7",
+    "bottleneck_summary": "Không còn PR SPEC 190 mở; 4 PR cũ từ tháng 11. Phần kỹ thuật hai lớp đã xong — chờ external: soak 24h (T11), traffic thật (T13), chìa org/responder (T01).",
     "ledgers": {
       "Chuyển GoClaw → Goso": "[bảng admatrix-process](https://github.com/admatrixmdp/admatrix-process)",
       "Kho ý tưởng": "[`.planning/backlog.md`](../.planning/backlog.md)"

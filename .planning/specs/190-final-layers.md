@@ -1,6 +1,6 @@
 # SPEC 190 — Đóng hai lớp cuối (Lớp A: việc thật · Lớp B: hệ sinh thái)
 
-> Trạng thái: **ready-for-agent** — đã có INTENT 190 được duyệt; chờ chốt seam + ticket graph trước khi implement.
+> Trạng thái: **implemented (2026-12-07)** — T02–T09, T12 Done và đã deploy VPS 2; T01/T10/T11/T13 Partial có lý do ghi ở PLAN 190 §1 (chờ chìa org + quyết định responder, contract theo ADR 22, soak 24h, traffic thật).
 > Tracker file-based: `.planning/specs` (spec) + `.planning/plans` (ticket graph).
 > Nguồn: INTENT 190; `docs/qa/REVIEW-2026-11-29-goso-vs-goclaw.md`; số đo live VPS 2 / OrbStack 06/12/2026; SPEC 187/188/189.
 > Clean-room: không copy code GoClaw (CC BY-NC 4.0). Chỉ tái hiện hành vi qua interface/hợp đồng.
