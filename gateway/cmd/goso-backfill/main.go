@@ -7,21 +7,24 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 
+	"github.com/mqglobal/goso/gateway/internal/skill"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
 type result struct {
-	DSN          string         `json:"dsn"`
-	DryRun       bool           `json:"dry_run"`
-	VaultLinks   int            `json:"vault_links_inserted"`
-	UsageRollups int            `json:"usage_rollups"`
-	TimelineRows int            `json:"timeline_rows_enriched"`
-	Counts       map[string]int `json:"counts"`
+	DSN           string         `json:"dsn"`
+	DryRun        bool           `json:"dry_run"`
+	VaultLinks    int            `json:"vault_links_inserted"`
+	UsageRollups  int            `json:"usage_rollups"`
+	TimelineRows  int            `json:"timeline_rows_enriched"`
+	SkillVersions int            `json:"skill_versions_seeded"`
+	Counts        map[string]int `json:"counts"`
 }
 
 func main() {
@@ -30,6 +33,7 @@ func main() {
 	vault := flag.Bool("vault-links", true, "materialise [[links]] from vault bodies")
 	rollups := flag.Bool("usage-rollups", true, "aggregate usage_events into usage_event_rollups")
 	timeline := flag.Bool("timeline", true, "enrich run_timeline_items tool_name/status from detail JSON")
+	skillVersions := flag.Bool("skill-versions", true, "seed version 1 for skills that have no history")
 	verify := flag.Bool("verify", true, "print P0 table counts")
 	flag.Parse()
 	if strings.TrimSpace(*dsn) == "" {
@@ -89,6 +93,18 @@ func main() {
 			os.Exit(2)
 		}
 	}
+	if *skillVersions && !*dry {
+		n, err := backfillSkillVersions(sq)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "skill versions:", err)
+			os.Exit(2)
+		}
+		rep.SkillVersions = n
+		if err := sq.RecordDataMigration("backfill-skill-versions"); err != nil {
+			fmt.Fprintln(os.Stderr, "record skill versions:", err)
+			os.Exit(2)
+		}
+	}
 	if *verify {
 		rep.Counts = sq.VerifyOpsCounts(context.Background())
 	}
@@ -104,4 +120,44 @@ func redact(dsn string) string {
 		}
 	}
 	return dsn
+}
+
+// backfillSkillVersions seeds version 1 for every visible skill that has no
+// history yet. It walks the same skill roots the gateway serves, so it needs
+// GOSO_SKILLS_DIR set; a missing dir is a no-op, not an error.
+func backfillSkillVersions(sq *store.SQLiteStore) (int, error) {
+	tenants := []string{store.DefaultTenant}
+	if rows, err := sq.ListTenantRegistry(); err == nil {
+		for _, row := range rows {
+			tenants = append(tenants, row.ID)
+		}
+	}
+	seen := map[string]bool{}
+	n := 0
+	for _, tenant := range tenants {
+		if seen[tenant] {
+			continue
+		}
+		seen[tenant] = true
+		list, err := skill.List(tenant)
+		if err != nil {
+			if errors.Is(err, skill.ErrNotConfigured) {
+				return n, nil
+			}
+			continue
+		}
+		for _, info := range list {
+			if vers, err := sq.ListSkillVersions(tenant, info.Name); err == nil && len(vers) > 0 {
+				continue
+			}
+			doc, err := skill.Load(tenant, info.Name)
+			if err != nil {
+				continue
+			}
+			if _, err := sq.AppendSkillVersion(tenant, info.Name, doc.Body); err == nil {
+				n++
+			}
+		}
+	}
+	return n, nil
 }

@@ -79,6 +79,7 @@ func skillRowsForPage(st store.StoreIface, tenant string) []map[string]any {
 // registerSkillRegistryRoutes serves the skill detail tabs and grants.
 func registerSkillRegistryRoutes(mux *http.ServeMux, st store.StoreIface) {
 	mux.HandleFunc("GET /v1/skills/{id}/versions", handleSkillVersions(st))
+	mux.HandleFunc("GET /v1/skills/{id}/versions/{version}", handleSkillVersionBody())
 	mux.HandleFunc("GET /v1/skills/{id}/grants", handleSkillGrants(st))
 	mux.HandleFunc("POST /v1/skills/{id}/grants", handleSkillGrantPut(st))
 	mux.HandleFunc("DELETE /v1/skills/{id}/grants/{agentId}", handleSkillGrantDelete(st))
@@ -91,11 +92,22 @@ func registerSkillRegistryRoutes(mux *http.ServeMux, st store.StoreIface) {
 
 func handleSkillVersions(st store.StoreIface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		tenant := requestTenant(r)
+		id := strings.TrimSpace(r.PathValue("id"))
+		// The live skill surface writes files; skill_versions is its history
+		// (SPEC 190 T09). Fall back to the registry row when no body was saved.
+		if v := skillVersionsOf(st); v != nil && id != "" {
+			if list, err := v.ListSkillVersions(tenant, id); err == nil && len(list) > 0 {
+				versions := make([]int, 0, len(list))
+				for _, it := range list {
+					versions = append(versions, it.Version)
+				}
+				writeJSON(w, http.StatusOK, map[string]any{"versions": versions, "current": versions[0], "skill": id})
+				return
+			}
+		}
 		x := store.Skills(st)
-		sk, err := x != nil, error(nil)
-		_ = sk
-		_ = err
-		skillRow, gerr := skillRegistryLookup(x, requestTenant(r), r.PathValue("id"))
+		skillRow, gerr := skillRegistryLookup(x, tenant, id)
 		if gerr != nil {
 			writeJSON(w, http.StatusOK, map[string]any{"versions": []any{}, "current": 1})
 			return

@@ -84,6 +84,7 @@ func handleCreateSkill() http.HandlerFunc {
 			writeSkillManageErr(w, err)
 			return
 		}
+		recordSkillVersion(skillListStore, requestTenant(r), body.Name, body.Body)
 		writeJSON(w, http.StatusCreated, doc)
 	}
 }

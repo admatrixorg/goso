@@ -105,6 +105,7 @@ func handleSkillsImport() http.HandlerFunc {
 				failures = append(failures, name+": "+err.Error())
 				continue
 			}
+			recordSkillVersion(skillListStore, tenant, name, row.Body)
 			created++
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
