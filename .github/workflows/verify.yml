@@ -27,13 +27,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Mỗi run một database riêng: hai lượt test chung một DB sẽ drop schema
+      # của nhau và fail trong internal/store (đã gặp 07/12).
+      - name: create CI database
+        run: |
+          DB="goso_ci_${GITHUB_RUN_ID}"
+          docker exec ciemu-pg psql -U goso -d postgres -v ON_ERROR_STOP=1 \
+            -c "DROP DATABASE IF EXISTS $DB" -c "CREATE DATABASE $DB"
+          echo "GOSO_CI_DB=$DB" >> "$GITHUB_ENV"
+
       - name: go build, vet, test (Postgres CI)
         run: |
           docker run --rm --network ciemu-net \
-            -e GOSO_TEST_POSTGRES_DSN='postgres://goso:goso@ciemu-pg:5432/goso?sslmode=disable' \
+            -e GOSO_TEST_POSTGRES_DSN="postgres://goso:goso@ciemu-pg:5432/$GOSO_CI_DB?sslmode=disable" \
             -e GOFLAGS=-buildvcs=false -e HOME=/tmp \
             -v "$PWD":/src -v goso-gomod:/go/pkg/mod -w /src \
             golang:1.26-bookworm sh -c 'go build ./... && go vet ./... && go test ./... -count=1 -p 1'
+
+      - name: drop CI database
+        if: always()
+        run: docker exec ciemu-pg psql -U goso -d postgres -c "DROP DATABASE IF EXISTS goso_ci_${GITHUB_RUN_ID}" || true
 
       - name: shell scripts
         run: sh scripts/tests/run.sh
