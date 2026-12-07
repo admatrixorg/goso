@@ -3,12 +3,12 @@
     "name": "goso",
     "repo": "admatrixorg/goso",
     "repo_url": "https://github.com/admatrixorg/goso",
-    "main_commit": "c829301",
-    "main_url": "https://github.com/admatrixorg/goso/commit/c829301",
-    "prs_merged": 57,
-    "prs_open": 4,
-    "updated_at": "2026-12-07 14:05 UTC+7",
-    "bottleneck_summary": "In Review 4 — toàn PR cũ từ tháng 11 (#38/#24/#23/#10); 5 PR SPEC 190 đã gộp và deploy VPS 2.",
+    "main_commit": "602ec24",
+    "main_url": "https://github.com/admatrixorg/goso/commit/602ec24",
+    "prs_merged": 61,
+    "prs_open": 5,
+    "updated_at": "2026-12-07 15:05 UTC+7",
+    "bottleneck_summary": "In Review 1 (#187 T10 verify) + 4 PR cũ tháng 11; SPEC 190 đã gộp T02–T09, T11/T12/T13 tooling.",
     "ledgers": {
       "Chuyển GoClaw → Goso": "[bảng admatrix-process](https://github.com/admatrixmdp/admatrix-process)",
       "Kho ý tưởng": "[`.planning/backlog.md`](../.planning/backlog.md)"
@@ -139,6 +139,24 @@
       "group_label": null,
       "next_step": "Chạy test replycheck rồi gộp hoặc đóng",
       "note": ""
+    },
+    {
+      "id": "#187",
+      "title": "feat(store): verify độ phủ timestamptz + FK 7→11 trên prod (SPEC 190 T10 giai đoạn 2)",
+      "column": "review",
+      "owner": "Lead",
+      "url": "https://github.com/admatrixorg/goso/pull/187",
+      "kind": "pr",
+      "stream": "van-hanh",
+      "spec": "SPEC 190 T10",
+      "head": "feat/190-timestamptz-verify",
+      "mergeable": "UNKNOWN",
+      "status": "chờ CI — verify timestamptz",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts",
+      "note": "FK 7→11 đã áp prod"
     },
     {
       "id": "#178",

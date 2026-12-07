@@ -15,10 +15,10 @@
 | T04 | Done | PR #175 squash `47535a9`; deploy VPS 2 `2e9db4d`; 39.946/39.946 timeline có `item_type`, parity 24h tool_calls 13 (QA `docs/qa/190-t04-telemetry-prod.md`) |
 | T05 | Done | PR #182 squash `6eeef18`; prod: `vault_links` 390→**2.616**, `hook_executions` 2.500→**16.998** (QA `docs/qa/190-t03-t05-t11-t13-prod.md`) |
 | T06 | Done | CP image `goso-full-cp:924c3f1` (label = commit, HTTP 200) |
-| T07 | Partial (chờ gộp) | Chromium opt-in `WITH_BROWSER=1` (image 1,38 GB) đã build + tải được trang trên VPS; chưa bật prod vì cần nâng mem_limit (QA `docs/qa/190-t07-browser.md`) |
+| T07 | Done | PR #185 squash `c25f467`; prod chạy image `602ec24-browser` (Chromium 136, mem 1.5 GB), `--dump-dom https://example.com` trả DOM (QA `docs/qa/190-t07-browser.md`) |
 | T08 | Done | PR #184 squash `e9b813d`; connectors 38→**61** (QA `docs/qa/190-t08-mcp-import.md`) |
 | T09 | Done | PR #178 squash `cebcead`; seed **71 skill version** trên prod |
-| T10 | Partial | `-fk-core` đã chạy prod: FK **7→11**; `-verify-ts` đo độ phủ 19 cột shadow; contract `timestamptz` hoãn có quyết định (QA `docs/qa/190-t10-foreign-keys.md`) |
+| T10 | Partial | `-fk-core` prod: FK **7→11**; `-verify-ts` prod: 19/19 cột, **0** dòng thiếu `*_ts` (81.473 dòng); contract hoãn có quyết định vì writer vẫn ghi text (QA `docs/qa/190-t10-foreign-keys.md`) |
 | T11 | Partial | Replica B chạy trên VPS 2 (healthy, 8 loop skip vì lease); tooling `deploy/gateway-replica.example.yml`; chờ soak 24h |
 | T12 | Done | PR #177 squash `2e9db4d`; label = commit đã kiểm trên cả gateway và CP |
 | T13 | Partial | Snapshot GoClaw khôi phục vào `goclaw_ref` trên VPS 2; `goso-parity -goclaw-dsn` chạy 7d; còn chốt KPI |

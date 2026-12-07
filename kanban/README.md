@@ -3,7 +3,7 @@
 
 Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent đọc bảng này đầu phiên để biết repo đang có gì và tới đâu.
 
-- **Cập nhật:** `2026-12-07 14:05 UTC+7` · **`main`:** [`c829301`](https://github.com/admatrixorg/goso/commit/c829301)
+- **Cập nhật:** `2026-12-07 15:05 UTC+7` · **`main`:** [`602ec24`](https://github.com/admatrixorg/goso/commit/602ec24)
 - **Nguồn dữ liệu duy nhất:** [`kanban/data.json`](data.json)
 - **Bản web** (lọc owner/stream, điểm nghẽn, sáng/tối): mở [`kanban/web/index.html`](web/index.html) — mở thẳng tệp cũng chạy (dữ liệu nhúng trong `web/data.js`).
 - **Bản chi tiết theo cột:** [`kanban/chi-tiet.md`](chi-tiet.md)
@@ -14,16 +14,16 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 
 | `main` | PR đã gộp 7 ngày | PR đang mở | Doing / WIP | Điểm nghẽn |
 | --- | --- | --- | --- | --- |
-| [`c829301`](https://github.com/admatrixorg/goso/commit/c829301) | `57` | `4` | `1/4` | **In Review 5/4 — vượt WIP** |
+| [`602ec24`](https://github.com/admatrixorg/goso/commit/602ec24) | `61` | `5` | `1/4` | **In Review 6/4 — vượt WIP** |
 
-> **Điểm nghẽn số 1:** In Review 4 — toàn PR cũ từ tháng 11 (#38/#24/#23/#10); 5 PR SPEC 190 đã gộp và deploy VPS 2.
+> **Điểm nghẽn số 1:** In Review 1 (#187 T10 verify) + 4 PR cũ tháng 11; SPEC 190 đã gộp T02–T09, T11/T12/T13 tooling.
 
 ## Luồng Kanban
 
 ```mermaid
 flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
-  DOING --> REVIEW["In Review\n5 / WIP 4"]
+  DOING --> REVIEW["In Review\n6 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
   REVIEW --> DONE["Done\n43 thẻ"]
   BLOCKED --> DONE
@@ -41,7 +41,7 @@ flowchart LR
 <tr>
 <th align="left" width="20%" bgcolor="#f5f5f4">📋 To Do<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
-<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>5/4 — vượt WIP</sub></th>
+<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>6/4 — vượt WIP</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>43</sub></th>
 </tr>
@@ -58,6 +58,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/38">#38</a></strong> · SPEC MQG-229 ⚠️<br>docs: Memory v3 specs 153–169 (MQG-229)<br><sub>admatrixmdp · xung đột với main, đứng từ 12/11 · CONFLICTING · <code>cursor/memory-v3-specs-153-169-ff9f</code></sub><br><sub>➡️ Rebase lên main rồi gộp (chỉ tài liệu)</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/24">#24</a></strong> ⚠️<br>feat(bridge): score knowledge chunks with Jev before injection<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/jev-knowledge-filter-f553</code></sub><br><sub>➡️ Chạy test bridge rồi gộp hoặc đóng</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/23">#23</a></strong> ⚠️<br>fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss)<br><sub>admatrixmdp · đứng từ 02/11 · <code>fix/replycheck-customer-words</code></sub><br><sub>➡️ Chạy test replycheck rồi gộp hoặc đóng</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/187">#187</a></strong> · SPEC SPEC 190 T10<br>feat(store): verify độ phủ timestamptz + FK 7→11 trên prod (SPEC 190 T10 giai đoạn 2)<br><sub>Lead · chờ CI — verify timestamptz · UNKNOWN · <code>feat/190-timestamptz-verify</code></sub><br><sub>➡️ CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/174">#174</a></strong> · SPEC SPEC 190<br>docs(190): intent, spec, plan cho hai lớp cuối — việc thật + hệ sinh thái<br><sub>Lead · chờ review — 13 ticket Lớp A + Lớp B · UNKNOWN · <code>docs/190-final-layers</code></sub><br><sub>➡️ Review graph + seam rồi gộp để mở đường implement</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/10">#10</a></strong> ⚠️<br>Trò chuyện: Project section above recent conversations<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/chat-project-sidebar-a600</code></sub><br><sub>➡️ Xem lại giao diện rồi gộp hoặc đóng</sub></p>
 </td>
