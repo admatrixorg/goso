@@ -50,14 +50,13 @@ groups:
           summary: "goso: dump Postgres quá hạn"
           description: "Kiểm cron /opt/omni/goso-full-pg-backup.sh và dung lượng đĩa."
 
-      # 5. Hai replica tranh lease: không còn dòng skip trong 1 giờ (replica B chết
-      #    hoặc cả hai cùng tưởng mình giữ vòng nền).
-      - alert: GosoReplicaLeaseSilent
-        expr: sum(count_over_time({container="goso-full-gateway-b"} |= "another replica owns" [1h])) < 1
-        for: 10m
+      # 5. Hai replica tranh lease: preflight đọc pg_locks, đếm count vs distinct.
+      - alert: GosoLeaseSplit
+        expr: count_over_time({job="goso-preflight"} |~ "E_LEASE" [20m]) > 0
+        for: 0m
         labels:
-          severity: warning
+          severity: critical
           service: goso
         annotations:
-          summary: "goso: replica B không ghi log lease trong 1 giờ"
-          description: "docker ps goso-full-gateway-b; kiểm pg_locks advisory."
+          summary: "goso: advisory lock trùng giữa hai replica"
+          description: "docker exec goso-full-pg psql -At -c \"SELECT count(*), count(DISTINCT objid) FROM pg_locks WHERE locktype='advisory' AND granted\"; dừng replica B nếu trùng."

@@ -81,6 +81,7 @@ exec)
 	*pg_restore*) cat >/dev/null ;;
 	esac
 	case "${*:-}" in
+	*pg_locks*) echo "${FAKE_LOCKS:-3|3}" ;;
 	*"count(*)"*) echo "${FAKE_COUNT:-42}" ;;
 	esac
 	exit "${FAKE_EXEC_EXIT:-0}"

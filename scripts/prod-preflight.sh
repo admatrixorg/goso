@@ -23,6 +23,9 @@ DF=${DF:-df}
 
 COMPOSE_FILES=
 COMPOSE_PROJECT=
+PG_CONTAINER=
+PG_USER=${PG_USER:-goso}
+PG_DB=${PG_DB:-goso}
 EXPECT_COMMIT=auto
 GIT_DIR=
 BACKUP_DIR=/opt/omni/backups/goso-full-pg
@@ -74,6 +77,9 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--compose) COMPOSE_FILES="$COMPOSE_FILES -f $2"; shift 2 ;;
 	--project-dir) COMPOSE_PROJECT="--project-directory $2"; shift 2 ;;
+	--pg-container) PG_CONTAINER=$2; shift 2 ;;
+	--pg-user) PG_USER=$2; shift 2 ;;
+	--pg-db) PG_DB=$2; shift 2 ;;
 	--expect-commit) EXPECT_COMMIT=$2; shift 2 ;;
 	--git-dir) GIT_DIR=$2; shift 2 ;;
 	--backup-dir) BACKUP_DIR=$2; shift 2 ;;
@@ -211,6 +217,20 @@ case "$disk" in
 	fi
 	;;
 esac
+
+# --- E_LEASE (advisory locks, only when --pg-container is given) -------------
+if [ -n "$PG_CONTAINER" ]; then
+	pair=$($DOCKER exec "$PG_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" -At -c "SELECT count(*), count(DISTINCT objid) FROM pg_locks WHERE locktype='advisory' AND granted" 2>/dev/null || echo "error")
+	total=$(printf '%s' "$pair" | cut -d'|' -f1)
+	distinct=$(printf '%s' "$pair" | cut -d'|' -f2)
+	if [ -z "$total" ] || [ -z "$distinct" ]; then
+		record E_LEASE false "could not read advisory locks: $pair"
+	elif [ "$total" != "$distinct" ]; then
+		record E_LEASE false "advisory locks total=$total distinct=$distinct (two replicas hold the same loop)"
+	else
+		record E_LEASE true "advisory locks total=$total distinct=$distinct"
+	fi
+fi
 
 # --- E_TOKEN ---------------------------------------------------------------
 token=${GOSO_ADMIN_TOKEN:-}

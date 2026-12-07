@@ -165,7 +165,21 @@ Từ 2 lỗi đỏ (03/12 và sáng 07/12) xuống **0 lỗi**, không restart c
 2. `E_DISK` 82% — chạy `host-housekeeping.sh` trước khi vượt 85%.
 3. Diễn tập restore (`restore-drill.sh`) và bật luật alert chưa chạy trên host (cần cửa sổ riêng).
 
-## 5. Kết luận
+## 5. Chạy tự động 2026-12-07 20:35-21:05
+
+| Việc | Kết quả đo | Ghi chú |
+|---|---|---|
+| Diễn tập restore | **RTO 25s**, exit 0 | dump `2026-12-07_1815` (146 MB); `agents=107 sessions=11772 runs=1974 usage_events=7315 vault_docs=3641`; DB `goso_drill` đã drop |
+| Housekeeping | đĩa **82% → 79%** (125G → 121G, giải phóng ~4,2 GB) | image >720h + build cache >168h; không xoá `*.dump` nào |
+| Cron preflight | đã cài, phút 17 mỗi giờ | wrapper `/opt/omni/goso-full-deploy/preflight-cron.sh`, đọc tag đang chạy, đẩy Loki `job=goso-preflight` |
+| Preflight trên host | **19/19 ok**, rc=0 | thêm `E_LEASE`: advisory locks `total=9 distinct=9` |
+| Luật alert | 5/5 parse được, 5/5 expr chạy trên Loki thật | luật lease đổi từ log sang `E_LEASE` vì replica B chỉ ghi 9 dòng/24h, không đủ tin cậy |
+
+Lý do đổi luật 5: đo 24h cho thấy `goso-full-gateway` 0 dòng "another replica owns" và
+`goso-full-gateway-b` 9 dòng — ngưỡng log không tách được "B chết" khỏi "vòng nền thưa".
+Đếm advisory lock trong `pg_locks` là số đo trực tiếp, đã kiểm `9|9`.
+
+## 6. Kết luận
 
 - Cổng kiểm và đường deploy/rollback đã có, đã test, đã chạy thật trên VPS 2 (chỉ đọc).
 - Artifact trên VPS **vẫn lệch** cho tới bước §4 — đây là việc còn lại duy nhất của SPEC 191,

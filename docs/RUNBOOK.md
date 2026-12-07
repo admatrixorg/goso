@@ -425,12 +425,18 @@ scripts/prod-preflight.sh \
   --compose /opt/omni/goso-full-deploy/override.yml \
   --git-dir /opt/omni/goso-full/src \
   --backup-dir /opt/omni/backups/goso-full-pg \
-  --env-file /opt/omni/goso-full/.env --json
+  --env-file /opt/omni/goso-full/.env \
+  --pg-container goso-full-pg --json
 # {"ok":true,"checks":[...]}  → exit 0
+
+Trên VPS 2, cron chạy sẵn mỗi giờ (phút 17) qua
+`/opt/omni/goso-full-deploy/preflight-cron.sh`; wrapper đọc tag đang chạy và đẩy JSON vào Loki
+nhãn `job=goso-preflight` để luật alert bắt `E_DISK` / `E_BACKUP_STALE` / `E_LEASE`.
 ```
 
-Tám mã: `E_COMPOSE`, `E_IMAGE_MISSING`, `E_IMAGE_MISMATCH`, `E_PROVENANCE`,
-`E_HEALTH`, `E_BACKUP_STALE`, `E_DISK`, `E_TOKEN`.
+Chín mã: `E_COMPOSE`, `E_IMAGE_MISSING`, `E_IMAGE_MISMATCH`, `E_PROVENANCE`,
+`E_HEALTH`, `E_BACKUP_STALE`, `E_DISK`, `E_TOKEN`, `E_LEASE` (`--pg-container`: đếm
+advisory lock, `count != distinct` là hai replica giữ cùng vòng nền).
 
 ### 11.2 Deploy
 

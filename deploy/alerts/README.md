@@ -3,7 +3,7 @@
 Bộ luật nằm ở `goso-rules.yml`. Loki trên VPS 2 đã có (`omni-loki`) nhưng chưa bật ruler,
 nên đây là cách nạp và cách nối kênh nhận.
 
-## 1. Cron preflight (nguồn cho luật 3/4)
+## 1. Cron preflight (nguồn cho luật 3/4/5)
 
 ```cron
 17 * * * * /opt/omni/goso-full/src/scripts/prod-preflight.sh \
@@ -13,8 +13,10 @@ nên đây là cách nạp và cách nối kênh nhận.
   --env-file /opt/omni/goso-full/.env --json 2>&1 | logger -t goso-preflight
 ```
 
-Promtail đọc journald với `job=goso-preflight`; luật `GosoDiskHigh` / `GosoBackupStale`
-bắt mã `E_DISK` / `E_BACKUP_STALE`.
+Trên VPS 2 cron này đã cài sẵn qua `/opt/omni/goso-full-deploy/preflight-cron.sh`
+(17 phút mỗi giờ). Wrapper đọc tag đang chạy, chạy preflight, rồi đẩy JSON vào Loki với nhãn
+`job=goso-preflight` — không cần mount thêm gì vào promtail. Luật 3/4/5 bắt mã
+`E_DISK` / `E_BACKUP_STALE` / `E_LEASE`.
 
 ## 2. Bật ruler
 

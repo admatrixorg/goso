@@ -56,7 +56,7 @@ teardown() {
 
 run_pf() {
 	sh "$PF" --compose "$TMP/compose.yml" --expect-commit "$COMMIT" \
-		--backup-dir "$TMP/backups" --json
+		--backup-dir "$TMP/backups" --json "$@"
 }
 
 expect_contains() { # expect_contains <text> <needle> <label>
@@ -127,6 +127,22 @@ out=$(run_pf)
 rc=$?
 [ "$rc" -eq 1 ] && ok "compose hỏng exit 1" || bad "compose hỏng exit $rc"
 expect_contains "$out" 'E_COMPOSE' "compose hỏng báo E_COMPOSE"
+teardown
+
+# 8 — lease trùng (advisory locks) thì fail
+setup
+out=$(FAKE_LOCKS="3|2" run_pf --pg-container goso-full-pg)
+rc=$?
+[ "$rc" -eq 1 ] && ok "lease trùng exit 1" || bad "lease trùng exit $rc"
+expect_contains "$out" 'E_LEASE' "lease trùng báo E_LEASE"
+teardown
+
+# 9 — lease sạch thì qua
+setup
+out=$(FAKE_LOCKS="3|3" run_pf --pg-container goso-full-pg)
+rc=$?
+[ "$rc" -eq 0 ] && ok "lease sạch exit 0" || bad "lease sạch exit $rc"
+expect_contains "$out" '"ok":true' "lease sạch ok:true"
 teardown
 
 if [ "$FAILS" -eq 0 ]; then
