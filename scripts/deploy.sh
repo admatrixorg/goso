@@ -221,8 +221,12 @@ do_rollback() {
 		echo "no deploy state in $STATE_FILE or $PREV_FILE; cannot roll back" >&2
 		exit 2
 	fi
-	echo "==> rollback gateway=$GATEWAY_IMAGE cp=$CP_IMAGE"
-	compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "gateway control-plane"
+	GB_IMAGE=${GATEWAY_B_IMAGE:-$cur_gb}
+	[ -n "$GB_IMAGE" ] || GB_IMAGE=$(current_image goso-full-gateway-b)
+	[ -n "$GB_IMAGE" ] || GB_IMAGE=$GATEWAY_IMAGE
+	export GOSO_GATEWAY_B_IMAGE="$GB_IMAGE"
+	echo "==> rollback gateway=$GATEWAY_IMAGE cp=$CP_IMAGE gateway-b=$GB_IMAGE"
+	compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "$TARGETS"
 	wait_health "${READY_URL:-http://127.0.0.1:8080/readyz}"
 	wait_containers_healthy || true
 	# State must describe what is running after the rollback, not the failed deploy.
@@ -287,6 +291,7 @@ if [ "$DO_BUILD" = 1 ]; then
 		fi
 	done
 else
+	save_previous
 	GATEWAY_IMAGE=${GATEWAY_IMAGE:-$(current_image goso-full-gateway)}
 	CP_IMAGE=${CP_IMAGE:-$(current_image goso-full-cp)}
 	export GATEWAY_IMAGE CP_IMAGE
