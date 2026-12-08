@@ -137,13 +137,20 @@ run_preflight() {
 	done
 	[ -n "${PROJECT_DIR:-}" ] && pf_files="$pf_files --project-dir $PROJECT_DIR"
 	GB_IMAGE=$(current_image goso-full-gateway-b)
+	# "before" must describe what is running now, not the tag we are about to build.
 	if [ "$stage" = "before" ]; then
-		exp=$(label_of "$(current_image goso-full-gateway)")
+		pre_gw=$(current_image goso-full-gateway)
+		pre_cp=$(current_image goso-full-cp)
+		[ -n "$pre_gw" ] || pre_gw=$GATEWAY_IMAGE
+		[ -n "$pre_cp" ] || pre_cp=$CP_IMAGE
+		exp=$(label_of "$pre_gw")
 		[ -n "$exp" ] || exp=$COMMIT
 	else
+		pre_gw=$GATEWAY_IMAGE
+		pre_cp=$CP_IMAGE
 		exp=$COMMIT
 	fi
-	if GOSO_GATEWAY_IMAGE="$GATEWAY_IMAGE" GOSO_CP_IMAGE="$CP_IMAGE" GOSO_GATEWAY_B_IMAGE="$GB_IMAGE" \
+	if GOSO_GATEWAY_IMAGE="$pre_gw" GOSO_CP_IMAGE="$pre_cp" GOSO_GATEWAY_B_IMAGE="$GB_IMAGE" \
 		sh "$PREFLIGHT" $pf_files --git-dir "$ROOT" --expect-commit "$exp" ${PREFLIGHT_ARGS:-}; then
 		return 0
 	fi
