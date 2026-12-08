@@ -104,7 +104,8 @@ check_compose_pins() {
 save_previous() {
 	gw=$(current_image goso-full-gateway)
 	cp=$(current_image goso-full-cp)
-	printf 'GATEWAY_IMAGE=%s\nCP_IMAGE=%s\n' "$gw" "$cp" >"$PREV_FILE"
+	gb=$(current_image goso-full-gateway-b)
+	printf 'GATEWAY_IMAGE=%s\nCP_IMAGE=%s\nGATEWAY_B_IMAGE=%s\n' "$gw" "$cp" "$gb" >"$PREV_FILE"
 }
 
 write_state() {
@@ -162,7 +163,7 @@ wait_containers_healthy() {
 	i=0
 	while [ $i -lt 60 ]; do
 		sleeping=0
-		for c in ${DEPLOY_CONTAINERS:-goso-full-gateway goso-full-cp}; do
+		for c in ${DEPLOY_CONTAINERS:-goso-full-gateway goso-full-cp goso-full-gateway-b}; do
 			h=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$c" 2>/dev/null || echo missing)
 			case "$h" in
 			healthy | none) ;;
@@ -209,6 +210,7 @@ do_rollback() {
 	# What runs right now, so a second rollback can undo this one.
 	cur_gw=$(current_image goso-full-gateway)
 	cur_cp=$(current_image goso-full-cp)
+	cur_gb=$(current_image goso-full-gateway-b)
 	if [ -f "$PREV_FILE" ]; then
 		# shellcheck disable=SC1090
 		. "$PREV_FILE"
@@ -228,7 +230,9 @@ do_rollback() {
 	[ -n "$COMMIT" ] || COMMIT=${GOSO_DEPLOY_COMMIT:-unknown}
 	SHORT=$(printf '%s' "$COMMIT" | cut -c1-7)
 	write_state
-	printf 'GATEWAY_IMAGE=%s\nCP_IMAGE=%s\n' "$cur_gw" "$cur_cp" >"$PREV_FILE"
+	GB_IMAGE=${GATEWAY_B_IMAGE:-$cur_gb}
+	export GOSO_GATEWAY_B_IMAGE="$GB_IMAGE"
+	printf 'GATEWAY_IMAGE=%s\nCP_IMAGE=%s\nGATEWAY_B_IMAGE=%s\n' "$cur_gw" "$cur_cp" "$cur_gb" >"$PREV_FILE"
 	echo "==> rollback OK commit=$SHORT"
 }
 
@@ -273,6 +277,8 @@ if [ "$DO_BUILD" = 1 ]; then
 	docker build --build-arg GIT_COMMIT="$COMMIT" --build-arg BUILD_DATE="$DATE" -t "$GATEWAY_IMAGE" .
 	echo "==> build control plane $CP_IMAGE @ $SHORT"
 	docker build --build-arg GIT_COMMIT="$COMMIT" --build-arg BUILD_DATE="$DATE" -t "$CP_IMAGE" ./control-plane
+	GOSO_GATEWAY_B_IMAGE=$GATEWAY_IMAGE
+	export GOSO_GATEWAY_B_IMAGE
 	for img in "$GATEWAY_IMAGE" "$CP_IMAGE"; do
 		got=$(label_of "$img")
 		if [ "$got" != "$COMMIT" ]; then
@@ -296,8 +302,13 @@ GB_IMAGE=$(current_image goso-full-gateway-b)
 [ -n "$GB_IMAGE" ] || GB_IMAGE=$GATEWAY_IMAGE
 export GOSO_GATEWAY_B_IMAGE="$GB_IMAGE"
 
-echo "==> deploy gateway=$GATEWAY_IMAGE cp=$CP_IMAGE gateway-b=$GB_IMAGE"
-compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "gateway control-plane"
+TARGETS="gateway control-plane"
+if docker compose $COMPOSE_ARGS config --services 2>/dev/null | grep -qx 'gateway-b'; then
+	TARGETS="$TARGETS gateway-b"
+fi
+
+echo "==> deploy gateway=$GATEWAY_IMAGE cp=$CP_IMAGE gateway-b=$GB_IMAGE targets=$TARGETS"
+compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "$TARGETS"
 wait_containers_healthy || exit 1
 wait_health "${HEALTH_URL:-http://127.0.0.1:8080/healthz}"
 wait_health "${READY_URL:-http://127.0.0.1:8080/readyz}"
