@@ -14,7 +14,9 @@
 # otherwise it falls back to provider echo and a low rate limit.
 services:
   gateway-b:
-    image: ${GOSO_GATEWAY_IMAGE:?set the same image tag as the primary}
+    # Replica có thể chạy tag khác primary (ví dụ bản có browser). Bắt buộc khai báo
+    # để compose không tự ép replica dùng tag của primary và báo lệch.
+    image: ${GOSO_GATEWAY_B_IMAGE:?set the gateway-b image tag}
     container_name: goso-full-gateway-b
     restart: unless-stopped
     volumes: [data:/data, backup:/backup, vault:/vault, skills:/skills, workspace:/workspace]

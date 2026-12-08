@@ -136,8 +136,15 @@ run_preflight() {
 		[ -n "$f" ] && pf_files="$pf_files --compose $f"
 	done
 	[ -n "${PROJECT_DIR:-}" ] && pf_files="$pf_files --project-dir $PROJECT_DIR"
-	if GOSO_GATEWAY_IMAGE="$GATEWAY_IMAGE" GOSO_CP_IMAGE="$CP_IMAGE" \
-		sh "$PREFLIGHT" $pf_files --git-dir "$ROOT" --expect-commit "$COMMIT" ${PREFLIGHT_ARGS:-}; then
+	GB_IMAGE=$(current_image goso-full-gateway-b)
+	if [ "$stage" = "before" ]; then
+		exp=$(label_of "$(current_image goso-full-gateway)")
+		[ -n "$exp" ] || exp=$COMMIT
+	else
+		exp=$COMMIT
+	fi
+	if GOSO_GATEWAY_IMAGE="$GATEWAY_IMAGE" GOSO_CP_IMAGE="$CP_IMAGE" GOSO_GATEWAY_B_IMAGE="$GB_IMAGE" \
+		sh "$PREFLIGHT" $pf_files --git-dir "$ROOT" --expect-commit "$exp" ${PREFLIGHT_ARGS:-}; then
 		return 0
 	fi
 	echo "preflight ($stage) failed" >&2
@@ -192,12 +199,15 @@ resolve_images() {
 }
 
 do_rollback() {
-	if [ -f "$STATE_FILE" ]; then
-		# shellcheck disable=SC1090
-		. "$STATE_FILE"
-	elif [ -f "$PREV_FILE" ]; then
+	# What runs right now, so a second rollback can undo this one.
+	cur_gw=$(current_image goso-full-gateway)
+	cur_cp=$(current_image goso-full-cp)
+	if [ -f "$PREV_FILE" ]; then
 		# shellcheck disable=SC1090
 		. "$PREV_FILE"
+	elif [ -f "$STATE_FILE" ]; then
+		# shellcheck disable=SC1090
+		. "$STATE_FILE"
 	else
 		echo "no deploy state in $STATE_FILE or $PREV_FILE; cannot roll back" >&2
 		exit 2
@@ -211,6 +221,7 @@ do_rollback() {
 	[ -n "$COMMIT" ] || COMMIT=${GOSO_DEPLOY_COMMIT:-unknown}
 	SHORT=$(printf '%s' "$COMMIT" | cut -c1-7)
 	write_state
+	printf 'GATEWAY_IMAGE=%s\nCP_IMAGE=%s\n' "$cur_gw" "$cur_cp" >"$PREV_FILE"
 	echo "==> rollback OK commit=$SHORT"
 }
 
@@ -237,10 +248,13 @@ fi
 if [ "$DO_BUILD" = 1 ]; then
 	COMMIT=$(git rev-parse HEAD)
 	SHORT=$(git rev-parse --short HEAD)
-	if [ -n "$(git status --porcelain)" ]; then
-		echo "working tree is dirty; commit before deploying" >&2
+	if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+		echo "working tree has uncommitted tracked changes; commit before deploying" >&2
+		git status --short --untracked-files=no >&2
 		exit 2
 	fi
+	untracked=$(git status --porcelain | grep -c '^??' || true)
+	[ "$untracked" = "0" ] || echo "==> warning: $untracked untracked file(s); ignored for the build"
 	check_compose_pins || exit 2
 	save_previous
 	DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -270,7 +284,12 @@ else
 	SHORT=$(printf '%s' "$COMMIT" | cut -c1-7)
 fi
 
-echo "==> deploy gateway=$GATEWAY_IMAGE cp=$CP_IMAGE"
+# gateway-b may be in COMPOSE_EXTRA too, and its image is required by the file.
+GB_IMAGE=$(current_image goso-full-gateway-b)
+[ -n "$GB_IMAGE" ] || GB_IMAGE=$GATEWAY_IMAGE
+export GOSO_GATEWAY_B_IMAGE="$GB_IMAGE"
+
+echo "==> deploy gateway=$GATEWAY_IMAGE cp=$CP_IMAGE gateway-b=$GB_IMAGE"
 compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "gateway control-plane"
 wait_containers_healthy || exit 1
 wait_health "${HEALTH_URL:-http://127.0.0.1:8080/healthz}"

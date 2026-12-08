@@ -184,3 +184,16 @@ Lý do đổi luật 5: đo 24h cho thấy `goso-full-gateway` 0 dòng "another 
 - Cổng kiểm và đường deploy/rollback đã có, đã test, đã chạy thật trên VPS 2 (chỉ đọc).
 - Artifact trên VPS **vẫn lệch** cho tới bước §4 — đây là việc còn lại duy nhất của SPEC 191,
   cần một cửa sổ deploy ngắn (build lại 2 image hoặc `--no-build` với tag đang chạy).
+
+## 7. P0-P2 chạy 08/12/2026
+
+| Việc | Kết quả đo |
+|---|---|
+| Alert thật | ruler nạp 5/5 luật (`loki_ruler_config_last_reload_successful=1`), alertmanager nhận alert thử và sink ghi lại |
+| CP thứ hai | `goso-full-cp-2` healthy, Caddy 2 upstream; tắt cp-2 → 8/8 200; tắt cp-1 → 8/8 200 (trước khi sửa mạng thì 503) |
+| Đĩa | 82% → **77%** (126G → 118G), builder cache prune >24h giải phóng 8,67 GB |
+| gateway-b | nằm trong compose qua `deploy/gateway-replica.example.yml`, config-hash khớp container, hết orphan |
+| Restore drill | cron `35 3 1 * *`, đẩy `job=goso-restore-drill` vào Loki |
+| Parity 7 ngày | sessions 4 vs 294; runs 1923 vs 295; tool_calls 18 vs 54; llm_calls 1923 vs 383; failed 0 vs 35; vault 3641 vs 4411; kg 10328 vs 9471 |
+| Schema | FK 11/150, 144 cột thời gian kiểu text, 117 bảng |
+| ZCRM hub | chưa bật, cần chìa org và quyết định responder |

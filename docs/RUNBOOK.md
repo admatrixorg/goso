@@ -444,7 +444,7 @@ advisory lock, `count != distinct` là hai replica giữ cùng vòng nền).
 cd /opt/omni/goso-full/src
 git fetch origin && git checkout main && git pull --ff-only
 COMPOSE=/opt/omni/goso-full/compose.yml \
-COMPOSE_EXTRA=/opt/omni/goso-full-deploy/override.yml \
+COMPOSE_EXTRA="/opt/omni/goso-full-deploy/override.yml /opt/omni/goso-full/src/deploy/gateway-replica.example.yml" \
 PROJECT_NAME=goso-full \
 PROJECT_DIR=/opt/omni/goso-full \
 HEALTH_URL=http://127.0.0.1:18090/healthz \
@@ -499,3 +499,42 @@ Chỉ xoá image/cache quá 168h và log quá 30 ngày; **không** xoá `*.dump`
 | `E_BACKUP_STALE` | cron pg backup | chạy tay `/opt/omni/goso-full-pg-backup.sh` |
 | `E_DISK` | `df -h /` | housekeeping, xoá image cũ |
 | 2 replica tranh lease | `pg_locks` advisory | dừng replica B, kiểm `GOSO_DATABASE_URL` |
+
+## 12. Alert thật (SPEC 191 P0)
+
+Chuỗi: Loki ruler (luật trong `/loki/rules/fake/goso-rules.yml`) → `goso-alertmanager` →
+`goso-alert-sink` (webhook ghi `/opt/omni/goso-full-deploy/alerting/data/alerts.jsonl`).
+
+```bash
+# luật đã nạp
+curl -s http://127.0.0.1:3100/loki/api/v1/rules | head -20
+# alert đang bắn
+docker exec goso-alertmanager wget -qO- http://127.0.0.1:9093/api/v2/alerts
+# alert đã giao tới sink
+tail -5 /opt/omni/goso-full-deploy/alerting/data/alerts.jsonl
+```
+
+Cron preflight (phút 17 mỗi giờ) và cron restore drill (03:35 ngày 1) đẩy kết quả vào Loki với
+nhãn `job=goso-preflight` và `job=goso-restore-drill`; luật `E_DISK`, `E_BACKUP_STALE`,
+`E_LEASE` bắt các mã đó.
+
+`ruler.enable_alertmanager_v2: true` là **bắt buộc**: Loki mặc định gửi API v1
+(`/api/v1/alerts`), Alertmanager 0.27 đã bỏ API đó và trả `410 Gone`. Thiếu dòng này thì alert
+đánh giá được nhưng không bao giờ tới nơi.
+
+Thêm kênh nhận ngoài (Telegram) = thêm receiver trong
+`/opt/omni/goso-full-deploy/alerting/alertmanager.yml` rồi `docker restart goso-alertmanager`.
+
+## 13. Hai Control Plane sau Caddy (SPEC 191 P0)
+
+```bash
+GOSO_GATEWAY_IMAGE=<tag gateway> GOSO_CP_IMAGE=<tag cp> \
+docker compose -p goso-full --project-directory /opt/omni/goso-full \
+  -f /opt/omni/goso-full/compose.yml -f /opt/omni/goso-full-deploy/override.yml \
+  -f /opt/omni/goso-full-deploy/cp-replica.yml up -d --no-build control-plane-2
+```
+
+Caddy `/opt/omni/caddy-sites/goso.caddy` trỏ `goso-full-cp:3000 goso-full-cp-2:3000` với
+`lb_policy least_conn` và health check 5s. `goso-full-cp-2` phải ở **cả** hai mạng
+`goso-full_default` và `omni_default`; thiếu `omni_default` thì Caddy không resolve và tắt
+CP chính sẽ trả 503.
