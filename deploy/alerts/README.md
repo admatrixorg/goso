@@ -27,6 +27,7 @@ sudo cp deploy/alerts/goso-rules.yml /opt/omni/loki/rules/goso/
 # thêm vào docker-compose của omni-loki:
 #   -ruler.enable-api -ruler.storage.type=local -ruler.storage.local.directory=/loki/rules
 #   -ruler.alertmanager-url=http://<alertmanager>:9093
+#   -ruler.enable-alertmanager-v2=true   # BẮT BUỘC với Alertmanager >= 0.25: v1 đã bị bỏ, trả 410
 docker restart omni-loki
 curl -s http://127.0.0.1:3100/loki/api/v1/rules | head
 ```

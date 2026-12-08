@@ -518,6 +518,10 @@ Cron preflight (phút 17 mỗi giờ) và cron restore drill (03:35 ngày 1) đ�
 nhãn `job=goso-preflight` và `job=goso-restore-drill`; luật `E_DISK`, `E_BACKUP_STALE`,
 `E_LEASE` bắt các mã đó.
 
+`ruler.enable_alertmanager_v2: true` là **bắt buộc**: Loki mặc định gửi API v1
+(`/api/v1/alerts`), Alertmanager 0.27 đã bỏ API đó và trả `410 Gone`. Thiếu dòng này thì alert
+đánh giá được nhưng không bao giờ tới nơi.
+
 Thêm kênh nhận ngoài (Telegram) = thêm receiver trong
 `/opt/omni/goso-full-deploy/alerting/alertmanager.yml` rồi `docker restart goso-alertmanager`.
 
