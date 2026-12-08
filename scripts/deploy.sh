@@ -74,6 +74,9 @@ for f in $COMPOSE_FILES; do
 	COMPOSE_ARGS="$COMPOSE_ARGS -f $f"
 done
 
+# Defaults for the rollback path, which runs before the deploy section computes them.
+TARGETS="gateway control-plane"
+
 label_of() {
 	docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$1" 2>/dev/null || true
 }
@@ -224,8 +227,12 @@ do_rollback() {
 	GB_IMAGE=${GATEWAY_B_IMAGE:-$cur_gb}
 	[ -n "$GB_IMAGE" ] || GB_IMAGE=$(current_image goso-full-gateway-b)
 	[ -n "$GB_IMAGE" ] || GB_IMAGE=$GATEWAY_IMAGE
-	export GOSO_GATEWAY_B_IMAGE="$GB_IMAGE"
-	echo "==> rollback gateway=$GATEWAY_IMAGE cp=$CP_IMAGE gateway-b=$GB_IMAGE"
+	export GOSO_GATEWAY_IMAGE="$GATEWAY_IMAGE" GOSO_CP_IMAGE="$CP_IMAGE" GOSO_GATEWAY_B_IMAGE="$GB_IMAGE"
+	TARGETS="gateway control-plane"
+	if docker compose $COMPOSE_ARGS config --services 2>/dev/null | grep -qx 'gateway-b'; then
+		TARGETS="$TARGETS gateway-b"
+	fi
+	echo "==> rollback gateway=$GATEWAY_IMAGE cp=$CP_IMAGE gateway-b=$GB_IMAGE targets=$TARGETS"
 	compose_up "$GATEWAY_IMAGE" "$CP_IMAGE" "$TARGETS"
 	wait_health "${READY_URL:-http://127.0.0.1:8080/readyz}"
 	wait_containers_healthy || true
