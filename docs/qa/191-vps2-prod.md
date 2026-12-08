@@ -197,3 +197,11 @@ Lý do đổi luật 5: đo 24h cho thấy `goso-full-gateway` 0 dòng "another 
 | Parity 7 ngày | sessions 4 vs 294; runs 1923 vs 295; tool_calls 18 vs 54; llm_calls 1923 vs 383; failed 0 vs 35; vault 3641 vs 4411; kg 10328 vs 9471 |
 | Schema | FK 11/150, 144 cột thời gian kiểu text, 117 bảng |
 | ZCRM hub | chưa bật, cần chìa org và quyết định responder |
+
+## 8. Diễn tập deploy có build (P1.3)
+
+- Build thật trên VPS 2: gateway và control-plane tag `fbb8cea`, deploy recreate, health 200.
+- Lần 1: preflight sau deploy đỏ vì `gateway-b` còn ở commit cũ, script tự rollback. Đây là phát hiện đúng, không phải lỗi ngẫu nhiên.
+- Nguyên nhân gốc: `GATEWAY_IMAGE`/`CP_IMAGE` chưa export thành `GOSO_*` lúc dò `compose config --services`, nên lệnh dò lỗi và `gateway-b` bị bỏ khỏi danh sách deploy.
+- Đã sửa: export biến trước khi dò services; `GOSO_GATEWAY_B_IMAGE` nhận từ env.
+- Trạng thái prod sau diễn tập: cả bốn container về `8627fea` (`8627fea-browser`, `8627fea`, `8627fea`, `8627fea`), public 200.

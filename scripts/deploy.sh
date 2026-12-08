@@ -298,10 +298,11 @@ else
 fi
 
 # gateway-b may be in COMPOSE_EXTRA too, and its image is required by the file.
-GB_IMAGE=$(current_image goso-full-gateway-b)
+GB_IMAGE=${GOSO_GATEWAY_B_IMAGE:-$(current_image goso-full-gateway-b)}
 [ -n "$GB_IMAGE" ] || GB_IMAGE=$GATEWAY_IMAGE
 export GOSO_GATEWAY_B_IMAGE="$GB_IMAGE"
 
+export GOSO_GATEWAY_IMAGE="$GATEWAY_IMAGE" GOSO_CP_IMAGE="$CP_IMAGE"
 TARGETS="gateway control-plane"
 if docker compose $COMPOSE_ARGS config --services 2>/dev/null | grep -qx 'gateway-b'; then
 	TARGETS="$TARGETS gateway-b"
