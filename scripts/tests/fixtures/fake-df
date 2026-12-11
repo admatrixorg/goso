@@ -1,0 +1,5 @@
+#!/bin/sh
+# fake-df — in bảng df với mức dùng trong FAKE_DISK (mặc định 40%).
+set -u
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+printf '/dev/fake 100000 40000 60000 %s%% /\n' "${FAKE_DISK:-40}"

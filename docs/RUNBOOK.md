@@ -18,7 +18,7 @@ export GOSO_VAULT_DIR=data/vault
 # Optional local Postgres (compose profile; host 5433). Unset = SQLite.
 # docker compose --profile postgres up -d postgres
 # export GOSO_DATABASE_URL='postgres://goso:goso@127.0.0.1:5433/goso?sslmode=disable'
-# export GOSO_SKILLS_DIR=data/skills   # empty = use_skill / skill_search / manage fail-closed
+# export GOSO_SKILLS_DIR=data/skills   # empty = use_skill / skill_search / manage fail-closed. Shared <dir>/<name>/; other tenants <dir>/t/<tenant>/.
 export GOSO_ENV=production
 export GOSO_RATE_LIMIT=60
 go run ./gateway/cmd/goso-gateway gateway --port 8080 --host 127.0.0.1
@@ -204,3 +204,337 @@ curl -sS http://127.0.0.1:8080/healthz
 curl -sS -H "Authorization: Bearer $GOSO_ADMIN_TOKEN" http://127.0.0.1:8080/api/agents
 make verify
 ```
+## 7. Cầu ZaloCRM (bridge v2)
+
+Hợp đồng đầy đủ: `.planning/specs/188-zcrm-goclaw-bridge.md` §4. Dưới đây là phần vận hành.
+
+### 7.0 Hub ZaloCRM (SPEC 189 / SPEC 190 T01)
+
+ZaloCRM chỉ có **một** URL sự kiện và **một** chìa theo tổ chức. Hub đứng giữa, giữ chìa org,
+phát cho mỗi brain một chìa riêng và chọn **responder** cho từng hội thoại.
+
+```text
+ZaloCRM --ký(org)--> hub --ký(brain A)--> A (trả lời)
+                        \--ký(brain B)--> B (quan sát, event = message.observed)
+```
+
+Mẫu cấu hình: `deploy/zcrm-hub.example.json` (không chứa secret thật). Đặt bản thật ở
+`/opt/omni/goso-full/zcrm-hub.json` (mode 600) rồi trỏ `ZCRM_HUB_CONFIG` vào đó.
+
+```bash
+# 1. dựng hub cạnh stack ZaloCRM (image đã có binary goso-zcrm-hub)
+GOSO_IMAGE=goso-full-gateway:<commit> ZCRM_HUB_CONFIG=/opt/omni/goso-full/zcrm-hub.json \
+  docker compose -f <zcrm>/docker-compose.yml -f <goso>/compose.zcrm.yml up -d zcrm-hub
+
+# 2. kiểm hub sống
+curl -sS http://127.0.0.1:18800/healthz   # {"ok":true,"subscribers":2}
+
+# 3. đổi phía ZaloCRM (một dòng), rồi restart app
+#    .env: GOCLAW_BRIDGE_URL=http://goso-zcrm-hub:18800/zcrm/events
+docker compose -p zalocrm up -d --no-deps app
+
+# 4. xem ai trả lời
+docker logs --tail 50 goso-zcrm-hub
+```
+
+Quay lui: trả `GOCLAW_BRIDGE_URL` về GoClaw (hoặc goso trực tiếp), restart app, dừng `zcrm-hub`.
+Mất hub thì cả hai brain im — đó là lý do hub nằm cùng mạng nội bộ, không có cổng công khai.
+
+### 7.1 Kiểm cầu đang sống
+
+```bash
+# goso thấy kênh nào đang cầu nối (cần bridge_secret + account_id + crm_base_url)
+curl -sS -H "Authorization: Bearer $GOSO_ADMIN_TOKEN" \
+  "http://127.0.0.1:8080/api/channels?tenant=<tenant>" | jq '.[] | select(.name|test("zalo-personal"))'
+
+# ký thử một sự kiện đúng như ZaloCRM rồi gửi: 202 = chữ ký + version + kênh đều khớp
+BODY='{"eventId":"zcrm:probe:1","event":"message.received","timestamp":"'"$(date -u +%FT%TZ)"'","data":{"accountId":"<account_id>","channel":"zalo","messageId":"probe-1","conversationId":"probe-conv","senderUid":"probe","senderName":"Probe","content":"ping","contentType":"text","threadType":"user","agentLease":1}}'
+TS=$(($(date +%s)*1000)); NONCE=$(uuidgen)
+SIG=$(printf '%s.%s.%s' "$TS" "$NONCE" "$BODY" | openssl dgst -sha256 -hmac "$BRIDGE_SECRET" -r | cut -d' ' -f1)
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$GOSO_URL/api/channels/zalo-personal/bridge" \
+  -H 'Content-Type: application/vnd.goclaw-bridge+json' -H 'X-Goclaw-Version: 2' \
+  -H "X-Goclaw-Timestamp: $TS" -H "X-Goclaw-Nonce: $NONCE" -H "X-Goclaw-Signature: $SIG" \
+  --data "$BODY"
+```
+
+| Mã | Nghĩa | Việc làm |
+|---|---|---|
+| 202 `{"ok":true}` | nhận và đã chạy lượt | — |
+| 202 `duplicate` | ZaloCRM gửi lại tin đã trả lời | bình thường |
+| 401 | sai chìa, lệch giờ > 5 phút, hoặc chìa của org khác | so lại `bridge_secret` với `integrations.shared_secret` của org |
+| 409 | trùng nonce | CRM gửi lại cùng một request — bình thường |
+| 412 | lệch `x-goclaw-version` | một bên đã lên version mới: dừng, đọc SPEC §4.1 |
+| 503 | kênh tắt hoặc chưa gắn agent | bật kênh / gắn agent; ZaloCRM sẽ tự gửi lại |
+
+### 7.2 Khi khách không nhận được trả lời
+
+1. `grep "zcrm reply" <log>` — dòng `zcrm reply refused (4xx)` nghĩa là CRM từ chối (thân tin sai, quá 8 000 ký tự, ảnh > 15 MB). Dòng `http 409` là người thật đã tiếp quản: **không phải lỗi**.
+2. `grep "archived media: http"` — media 404 là CRM chưa kịp lưu; goso đã tự lùi về link trong `content`.
+3. Kiểm `crm_base_url` **nhìn từ goso** (không phải nhìn từ trình duyệt): `curl -sS -o /dev/null -w '%{http_code}\n' $CRM_BASE/api/internal/goclaw/reply` → 415 là đúng (đường sống, chỉ thiếu content-type).
+
+### 7.3 Xoay chìa theo org
+
+1. Sinh chìa mới: `openssl rand -hex 32`.
+2. Ghi vào **mọi kênh** của tenant: `PUT /api/channels/{name}/secrets {"bridge_secret":"<mới>"}`.
+3. Xoay ở ZaloCRM (`integrations` type `goclaw_bridge`, cửa sổ active/pending/previous) — CRM chấp nhận cả chìa cũ trong lúc chuyển.
+4. Kiểm §7.1 rồi mới đóng cửa sổ. Sai thứ tự: tin khách rơi vào 401 và bị xếp hàng chờ.
+
+### 7.4 MCP — nối `zalocrm-mcp` vào goso
+
+Sidecar MCP của ZaloCRM (cổng 3200, `/mcp`) là đường agent đọc/ghi CRM. Chìa là **credential Service API của CRM** (`zcrm_sk_<12>.<43>`), mỗi tenant một chìa — không dùng chung.
+
+**Địa chỉ MCP — ba cách, chọn theo nơi goso chạy:**
+
+| goso chạy ở đâu | `MCP_URL` | Ghi chú |
+|---|---|---|
+| Cùng máy với ZaloCRM (OrbStack/Docker host) | `http://127.0.0.1:3200/mcp` | Sidecar chỉ bind loopback |
+| Cùng mạng compose | `http://zalocrm-mcp:3200/mcp` | Phải join mạng của stack `zalocrm` |
+| **Máy khác (VPS 2)** | `https://zcrm-mcp.admatrix.vn/mcp` | Tunnel Cloudflare đã có sẵn (→ 127.0.0.1:3200); đã kiểm: 401 khi không chìa, 15 tool khi có chìa |
+
+Không bắt buộc cùng mạng — chỉ cần goso **gọi được** `MCP_URL`.
+
+```bash
+GOSO_URL=http://127.0.0.1:8080 GOSO_ADMIN_TOKEN=... \
+AGENT_ID=<agents.id> MCP_URL=http://zalocrm-mcp:3200/mcp MCP_TOKEN=zcrm_sk_... \
+./scripts/zcrm-mcp-register.sh
+```
+
+Script làm ba việc, chạy lại không nhân đôi: tạo connector `zalocrm` (transport `mcp-http`), gắn vào agent, rồi `/api/connectors/zalocrm/test` để liệt kê tool thật.
+
+| Hiện tượng | Nghĩa | Việc làm |
+|---|---|---|
+| tạo connector 400 `master key required` | goso chưa có `GOSO_MASTER_KEY` | đặt biến rồi tạo lại (chìa được mã hoá khi lưu) |
+| `/test` 502/503 | MCP không tới được từ goso | gọi thử từ chính máy goso: `curl -sS -o /dev/null -w '%{http_code}' -X POST $MCP_URL -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data '{}'` → 401 (thiếu chìa) là **sống**; 000/502 là sai địa chỉ, tunnel hoặc mạng |
+| `/test` 401 | chìa hết hạn/thu hồi | phát chìa mới trong CRM, chạy lại script |
+| `/test` trả `200` nhưng `ok:false` + `Server not initialized` | goso bản cũ gọi `tools/list` mà không mở phiên MCP | nâng goso lên bản có handshake `initialize` + `Mcp-Session-Id` (SPEC 188 §4.4 C1) |
+| tool thiếu (`contact_search` không có) | scope của chìa hẹp | cấp lại chìa có scope đọc CRM |
+
+Tool ghi (`deal_*`, `quote_*`, `contact_upsert`…) đi qua Approval Gate của goso: agent đề xuất, người duyệt ở `/api/approvals`.
+
+### 7.5 Chuyển từ GoClaw sang goso (và quay lui)
+
+Điều kiện tiên quyết: ZaloCRM đã ở bản `BRIDGE_VERSION 2` (`/api/internal/goclaw/media` phải trả 400/401, không 404 — §7.1 kiểm được bằng `scripts/zcrm-smoke.sh`).
+
+```bash
+# 1. dựng ảnh goso (từ repo goso)
+docker build -t goso-gateway:zcrm .
+
+# 2. dừng GoClaw — tên goclaw chỉ được có một chủ
+docker stop docker-global-secure-goclaw-1
+
+# 3. bật goso trong stack ZaloCRM, alias mạng = goclaw
+cd /path/to/zcrm-050
+GOSO_ADMIN_TOKEN=... docker compose -f docker-compose.yml \
+  -f /path/to/goso/compose.zcrm.yml up -d goso
+
+# 4. trỏ ZaloCRM sang goso rồi khởi động lại app
+#    .env: GOCLAW_BRIDGE_URL=http://goclaw:8080/api/channels/zalo-personal/bridge
+docker compose -p zalocrm up -d --no-deps app
+
+# 5. kiểm
+ZCRM_URL=http://127.0.0.1:13080 BRIDGE_ACCOUNT=<id> BRIDGE_SECRET=<hex> \
+  ./scripts/zcrm-smoke.sh
+```
+
+Quay lui: `docker compose -p zalocrm stop goso`, bật lại GoClaw, trả `GOCLAW_BRIDGE_URL` về `http://goclaw:18790/zcrm/events`, `docker compose -p zalocrm up -d --no-deps app`.
+
+| Bước | Sai thì thấy gì |
+|---|---|
+| alias mạng sai | ZaloCRM log `disabled: GOCLAW_BRIDGE_URL must be https, http://goclaw, or http://host.docker.internal` → tin khách **không** sang goso |
+| chìa lệch | goso trả 401, ZaloCRM retry 5 lần rồi bỏ; `scripts/zcrm-smoke.sh` báo A1 |
+| kênh chưa bật/chưa gắn agent | goso trả 503; ZaloCRM giữ tin và gửi lại |
+| `crm_base_url` sai | agent trả lời nhưng không tới khách: log goso `zcrm reply refused` |
+## 8. Chạy 2 replica (SPEC 187 T9.1 / SPEC 190 T11)
+
+Hai gateway dùng chung Postgres và volume; advisory lease (Postgres) quyết định replica nào
+giữ từng vòng nền (cron, heartbeat, channel, queue, usage, consolidation). Replica còn lại
+ghi log `another replica owns this loop; skipping` và chỉ phục vụ HTTP.
+
+```bash
+# 1. replica thứ hai, không mở cổng host
+GOSO_GATEWAY_IMAGE=goso-full-gateway:<commit> \
+GOSO_PROJECT_NETWORK=<project>_default \
+  docker compose -f compose.yml -f deploy/gateway-replica.example.yml \
+  up -d --no-build gateway-b
+
+# 2. kiểm lease: mỗi vòng chỉ một chủ
+docker logs goso-full-gateway-b 2>&1 | grep -c "another replica owns"
+docker exec goso-full-pg psql -U goso -d goso -At -c \
+  "SELECT count(*), count(DISTINCT objid) FROM pg_locks WHERE locktype='advisory' AND granted;"
+# hai số bằng nhau = không có khoá trùng
+
+# 3. soak 24h rồi so số run/cron: không được tăng gấp đôi
+```
+
+Replica mặc định **chỉ chạy nền**: muốn nó nhận traffic qua LB thì phải chép đủ environment
+của primary (provider, SSRF, rate limit, WS origins), nếu không nó trả lời bằng provider `echo`.
+Quay lui: `docker compose ... stop gateway-b && docker rm goso-full-gateway-b`.
+
+## 9. Đo parity với GoClaw trên cùng cửa sổ (SPEC 190 T13)
+
+`goso-parity` in cùng bộ KPI cho hai DSN. Trên VPS 2 không có GoClaw sống, nên khôi phục một
+**snapshot** GoClaw vào database riêng rồi so:
+
+```bash
+# 1. trên máy có GoClaw, xuất plain SQL (đừng dùng -Fc: pg_restore 16 không đọc header của 17)
+pg_dump -d goclaw --no-owner --no-privileges -Fp -f /tmp/goclaw-ref.sql
+scp /tmp/goclaw-ref.sql devadmatrix@<vps>:/home/devadmatrix/
+
+# 2. khôi phục vào database goclaw_ref (không đụng goso)
+scripts/restore-goclaw-snapshot.sh /home/devadmatrix/goclaw-ref.sql goso-full-pg goclaw_ref
+
+# 3. so 7 ngày
+docker exec goso-full-gateway sh -c \
+  'goso-parity -goso-dsn "$GOSO_DATABASE_URL" \
+   -goclaw-dsn "postgres://goso:goso@goso-full-pg:5432/goclaw_ref?sslmode=disable" -window 7d'
+```
+
+Đọc kết quả: `runs`, `tool_calls`, `llm_calls` của goso chỉ tăng khi có việc thật chạy; số
+snapshot GoClaw lớn hơn vì nó ghi mỗi giờ một dòng. Snapshot là ảnh chụp, không phải GoClaw sống.
+
+## 10. Bật tool browser (SPEC 190 T07)
+
+Tool `browser` chạy Chromium ngay trong container gateway. Chromium là **opt-in** vì làm image
+tăng khoảng 1 GB; image mặc định vẫn gọn và tool trả `not_configured`.
+
+```bash
+# build có browser (prod)
+docker build --build-arg GIT_COMMIT=$(git rev-parse HEAD) --build-arg WITH_BROWSER=1 \
+  -t goso-full-gateway:<commit> .
+
+# kiểm Chromium chạy được và tải được trang
+docker run --rm --memory=768m --entrypoint /usr/bin/chromium goso-full-gateway:<commit> \
+  --headless --disable-gpu --no-sandbox --dump-dom https://example.com | head -c 200
+
+# khi chạy prod: nâng mem_limit gateway lên >= 1.5g (chromium + gateway)
+```
+
+Ghi chú: Chromium trong container in cảnh báo `dbus` — vô hại. Tool đã truyền
+`--headless --disable-gpu --no-sandbox`, timeout 20 s, stdout cap 64 KiB.
+## 11. Deploy / rollback / preflight / diễn tập restore (SPEC 191)
+
+Bốn lệnh dưới đây là toàn bộ đường vận hành. Không sửa compose tay trên máy: compose phải
+dùng `${GOSO_GATEWAY_IMAGE}` / `${GOSO_CP_IMAGE}`, nếu không `deploy.sh --check` sẽ từ chối
+(đây đúng là lỗi đã gặp: compose ghi `c40a8ab` trong khi máy chạy `8627fea`).
+
+### 11.1 Kiểm trước khi deploy
+
+```bash
+scripts/prod-preflight.sh \
+  --compose /opt/omni/goso-full/compose.yml \
+  --compose /opt/omni/goso-full-deploy/override.yml \
+  --git-dir /opt/omni/goso-full/src \
+  --backup-dir /opt/omni/backups/goso-full-pg \
+  --env-file /opt/omni/goso-full/.env \
+  --pg-container goso-full-pg --json
+# {"ok":true,"checks":[...]}  → exit 0
+
+Trên VPS 2, cron chạy sẵn mỗi giờ (phút 17) qua
+`/opt/omni/goso-full-deploy/preflight-cron.sh`; wrapper đọc tag đang chạy và đẩy JSON vào Loki
+nhãn `job=goso-preflight` để luật alert bắt `E_DISK` / `E_BACKUP_STALE` / `E_LEASE`.
+```
+
+Chín mã: `E_COMPOSE`, `E_IMAGE_MISSING`, `E_IMAGE_MISMATCH`, `E_PROVENANCE`,
+`E_HEALTH`, `E_BACKUP_STALE`, `E_DISK`, `E_TOKEN`, `E_LEASE` (`--pg-container`: đếm
+advisory lock, `count != distinct` là hai replica giữ cùng vòng nền).
+
+### 11.2 Deploy
+
+```bash
+cd /opt/omni/goso-full/src
+git fetch origin && git checkout main && git pull --ff-only
+COMPOSE=/opt/omni/goso-full/compose.yml \
+COMPOSE_EXTRA="/opt/omni/goso-full-deploy/override.yml /opt/omni/goso-full/src/deploy/gateway-replica.example.yml" \
+PROJECT_NAME=goso-full \
+PROJECT_DIR=/opt/omni/goso-full \
+HEALTH_URL=http://127.0.0.1:18090/healthz \
+READY_URL=http://127.0.0.1:18090/readyz \
+PREFLIGHT_ARGS="--backup-dir /opt/omni/backups/goso-full-pg --env-file /opt/omni/goso-full/.env --gateway-url http://127.0.0.1:18090/healthz --ready-url http://127.0.0.1:18090/readyz" \
+  scripts/deploy.sh
+# cuối: deploy ok commit=<sha> gateway=... cp=...
+```
+
+Script dừng nếu: cây làm việc bẩn, compose pin tay, preflight đỏ, health/readyz không lên.
+Sau deploy nó ghi `.deploy/state.env` và chạy lại preflight; preflight đỏ thì tự rollback.
+
+### 11.3 Rollback
+
+```bash
+COMPOSE=/opt/omni/goso-full/compose.yml \
+COMPOSE_EXTRA=/opt/omni/goso-full-deploy/override.yml \
+PROJECT_NAME=goso-full PROJECT_DIR=/opt/omni/goso-full \
+HEALTH_URL=http://127.0.0.1:18090/healthz READY_URL=http://127.0.0.1:18090/readyz \
+  scripts/deploy.sh --rollback
+```
+
+Đọc `.deploy/state.env` (commit + hai image của lần deploy trước). Không có state thì từ chối.
+
+### 11.4 Diễn tập restore
+
+```bash
+scripts/restore-drill.sh --dump-dir /opt/omni/backups/goso-full-pg --db goso_drill
+# ==> counts: agents=... runs=...
+# ==> RTO=<giây>s
+```
+
+Khôi phục dump mới nhất vào `goso_drill`, đếm 5 bảng lõi, xoá DB nháp. Không bao giờ chạm `goso`.
+Chạy ngoài giờ, giữ `--keep` khi cần soi.
+
+### 11.5 Dọn đĩa
+
+```bash
+scripts/host-housekeeping.sh --log-dir /var/log/caddy          # xem trước
+scripts/host-housekeeping.sh --log-dir /var/log/caddy --apply  # thực thi
+```
+
+Chỉ xoá image/cache quá 168h và log quá 30 ngày; **không** xoá `*.dump`.
+
+### 11.6 Bảng tra sự cố
+
+| Triệu chứng | Kiểm | Xử lý |
+|---|---|---|
+| UI 502 | `docker ps` cp | `--rollback`, xem log cp |
+| `E_IMAGE_MISMATCH` | compose vs container | sửa compose về `${...}`, deploy lại |
+| `E_PROVENANCE` | label vs HEAD | build lại từ đúng commit |
+| `E_BACKUP_STALE` | cron pg backup | chạy tay `/opt/omni/goso-full-pg-backup.sh` |
+| `E_DISK` | `df -h /` | housekeeping, xoá image cũ |
+| 2 replica tranh lease | `pg_locks` advisory | dừng replica B, kiểm `GOSO_DATABASE_URL` |
+
+## 12. Alert thật (SPEC 191 P0)
+
+Chuỗi: Loki ruler (luật trong `/loki/rules/fake/goso-rules.yml`) → `goso-alertmanager` →
+`goso-alert-sink` (webhook ghi `/opt/omni/goso-full-deploy/alerting/data/alerts.jsonl`).
+
+```bash
+# luật đã nạp
+curl -s http://127.0.0.1:3100/loki/api/v1/rules | head -20
+# alert đang bắn
+docker exec goso-alertmanager wget -qO- http://127.0.0.1:9093/api/v2/alerts
+# alert đã giao tới sink
+tail -5 /opt/omni/goso-full-deploy/alerting/data/alerts.jsonl
+```
+
+Cron preflight (phút 17 mỗi giờ) và cron restore drill (03:35 ngày 1) đẩy kết quả vào Loki với
+nhãn `job=goso-preflight` và `job=goso-restore-drill`; luật `E_DISK`, `E_BACKUP_STALE`,
+`E_LEASE` bắt các mã đó.
+
+`ruler.enable_alertmanager_v2: true` là **bắt buộc**: Loki mặc định gửi API v1
+(`/api/v1/alerts`), Alertmanager 0.27 đã bỏ API đó và trả `410 Gone`. Thiếu dòng này thì alert
+đánh giá được nhưng không bao giờ tới nơi.
+
+Thêm kênh nhận ngoài (Telegram) = thêm receiver trong
+`/opt/omni/goso-full-deploy/alerting/alertmanager.yml` rồi `docker restart goso-alertmanager`.
+
+## 13. Hai Control Plane sau Caddy (SPEC 191 P0)
+
+```bash
+GOSO_GATEWAY_IMAGE=<tag gateway> GOSO_CP_IMAGE=<tag cp> \
+docker compose -p goso-full --project-directory /opt/omni/goso-full \
+  -f /opt/omni/goso-full/compose.yml -f /opt/omni/goso-full-deploy/override.yml \
+  -f /opt/omni/goso-full-deploy/cp-replica.yml up -d --no-build control-plane-2
+```
+
+Caddy `/opt/omni/caddy-sites/goso.caddy` trỏ `goso-full-cp:3000 goso-full-cp-2:3000` với
+`lb_policy least_conn` và health check 5s. `goso-full-cp-2` phải ở **cả** hai mạng
+`goso-full_default` và `omni_default`; thiếu `omni_default` thì Caddy không resolve và tắt
+CP chính sẽ trả 503.

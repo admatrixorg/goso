@@ -37,6 +37,33 @@ func crmTool(name string, approval bool) connector.Tool {
 	}
 }
 
+func TestRuntimeListToolsCache(t *testing.T) {
+	st := store.New()
+	a, _ := st.CreateAgent(store.Agent{AgentKey: "cache", DisplayName: "Cache"})
+	fake := connector.NewFake("mcp", []connector.Tool{crmTool("search", false)})
+	reg := connector.NewRegistry()
+	_ = reg.Register(fake)
+	_, _ = st.CreateConnector(store.ConnectorRecord{Name: "mcp", Transport: "http", Endpoint: "http://127.0.0.1:9", Enabled: true})
+	_ = st.LinkAgentConnector(a.ID, "mcp")
+	rt := New(st, reg, approval.New(0), eventstore.New(8), llm.Echo{})
+	if _, err := rt.ListTools(context.Background(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.ListTools(context.Background(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := fake.ListCalls(); got != 1 {
+		t.Fatalf("ListTools connector calls = %d, want 1 (cache)", got)
+	}
+	rt.ToolCacheTTL = 0
+	if _, err := rt.ListTools(context.Background(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := fake.ListCalls(); got != 2 {
+		t.Fatalf("uncached ListTools calls = %d, want 2", got)
+	}
+}
+
 func TestTools_ListFromAgentConnectors(t *testing.T) {
 	st := store.New()
 	a, _ := st.CreateAgent(store.Agent{AgentKey: "k1", DisplayName: "A"})
@@ -624,8 +651,8 @@ func TestChat_MaxIterations(t *testing.T) {
 	if out.Reply != "max_iterations" {
 		t.Fatalf("reply %q", out.Reply)
 	}
-	if n := len(scripted.Recorded); n != 20 {
-		t.Fatalf("think calls %d want 20", n)
+	if n := len(scripted.Recorded); n != 30 {
+		t.Fatalf("think calls %d want 30", n)
 	}
 }
 
@@ -774,5 +801,67 @@ func TestTools_SensitivePendingApproval(t *testing.T) {
 	ev := rt.Events.Filter(eventstore.KindPendingApproval, "zalocrm", 10)
 	if len(ev) != 1 {
 		t.Fatalf("events %v", ev)
+	}
+}
+
+// A disabled connector must not hand its tools to the model, whether the
+// agent links it or falls back to every registered connector (audit N5).
+func TestTools_DisabledConnectorNotListed(t *testing.T) {
+	st := store.New()
+	a, _ := st.CreateAgent(store.Agent{AgentKey: "k-off", DisplayName: "A"})
+	b, _ := st.CreateAgent(store.Agent{AgentKey: "k-free", DisplayName: "B"})
+	reg := connector.NewRegistry()
+	_ = reg.Register(connector.NewFake("zalocrm", []connector.Tool{crmTool("contact_search", false)}))
+	_ = reg.Register(connector.NewFake("pos", []connector.Tool{crmTool("order_lookup", false)}))
+	if err := reg.SetEnabled("zalocrm", false); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = st.CreateConnector(store.ConnectorRecord{Name: "zalocrm", Transport: "http", Endpoint: "http://127.0.0.1:9", Enabled: false})
+	_, _ = st.CreateConnector(store.ConnectorRecord{Name: "pos", Transport: "http", Endpoint: "http://127.0.0.1:9", Enabled: true})
+	_ = st.LinkAgentConnector(a.ID, "zalocrm")
+	_ = st.LinkAgentConnector(a.ID, "pos")
+
+	rt := New(st, reg, approval.New(0), eventstore.New(64), llm.Echo{})
+	for _, id := range []string{a.ID, b.ID} {
+		tools, err := rt.ListTools(context.Background(), id)
+		if err != nil {
+			t.Fatalf("ListTools: %v", err)
+		}
+		for _, bt := range tools {
+			if bt.Connector == "zalocrm" {
+				t.Fatalf("agent %s sees disabled connector tool %s", id, bt.Tool.Name)
+			}
+		}
+	}
+}
+
+// An agent with no linked connector must not fall back to every connector in
+// the registry: only connectors of the agent's own tenant are visible.
+func TestTools_UnlinkedAgentScopedToTenant(t *testing.T) {
+	st := store.New()
+	a, err := st.CreateAgent(store.Agent{TenantID: "alpha", AgentKey: "k-alpha", DisplayName: "A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.CreateAgent(store.Agent{TenantID: "beta", AgentKey: "k-beta", DisplayName: "B"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := connector.NewRegistry()
+	_ = reg.Register(connector.NewFake("alpha-conn", []connector.Tool{crmTool("alpha_search", false)}))
+	_ = reg.Register(connector.NewFake("beta-conn", []connector.Tool{crmTool("beta_search", false)}))
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "alpha-conn", TenantID: "alpha", Transport: "http", Endpoint: "http://127.0.0.1:9", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "beta-conn", TenantID: "beta", Transport: "http", Endpoint: "http://127.0.0.1:9", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	rt := New(st, reg, approval.New(0), eventstore.New(64), llm.Echo{})
+	if names := rt.connectorNames(b.ID); len(names) != 1 || names[0] != "beta-conn" {
+		t.Fatalf("beta sees %v, want [beta-conn]", names)
+	}
+	if names := rt.connectorNames(a.ID); len(names) != 1 || names[0] != "alpha-conn" {
+		t.Fatalf("alpha sees %v, want [alpha-conn]", names)
 	}
 }

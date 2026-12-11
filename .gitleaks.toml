@@ -17,6 +17,8 @@ paths = [
     '''(^|/)\.planning/''',
     '''(^|/)\.env$''',
     '''(^|/)\.env\.[^./]+$''',
+    # Vendored GoClaw control-plane snapshot; it is not built or shipped.
+    '''(^|/)control-plane/src-goso/''',
 ]
 
 # Fake fixtures only. condition=AND so the fake value is ignored only in that
@@ -33,6 +35,15 @@ id = "generic-api-key"
     '''(^|/)control-plane/src/api/tts-ops\.test\.ts$''',
     '''(^|/)gateway/internal/httpapi/handlers_tts_test\.go$''',
     '''(^|/)gateway/internal/tts/tts_test\.go$''',
+  ]
+
+  [[rules.allowlists]]
+  description = "Zalo public zcid wrapping constant. It is protocol data every Zalo web client ships, and it protects nothing."
+  condition = "AND"
+  regexTarget = "secret"
+  regexes = ['''^3FC4F0D2AB50057BCE0D90D9187A22B1$''']
+  paths = [
+    '''(^|/)gateway/internal/zalo/protocol/params\.go$''',
   ]
 
   [[rules.allowlists]]

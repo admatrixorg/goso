@@ -39,6 +39,9 @@ const (
 	recallDefaultLimit = 20
 	recallMaxTokens    = 8
 	recallScanCap      = 500
+	// recallCandidateCap is how many Postgres tsvector hits recall loads
+	// before scoring in Go (SPEC 154). It is not the newest-500 scan.
+	recallCandidateCap = 2000
 )
 
 // RecallTokens lowercases q and splits it into lexical tokens of at least two
@@ -148,7 +151,7 @@ func (s *Store) PruneEpisodic(before time.Time) (int, error) {
 	for sid, list := range s.memories {
 		kept := make([]*Memory, 0, len(list))
 		for _, m := range list {
-			if m != nil && NormalizeMemoryKind(m.Kind) == KindEpisodic && m.CreatedAt.Before(before) {
+			if m != nil && NormalizeMemoryKind(m.Kind) == KindEpisodic && m.CreatedAt.Before(before) && !importedEpisodicID(m.ID) {
 				n++
 				continue
 			}
@@ -159,8 +162,9 @@ func (s *Store) PruneEpisodic(before time.Time) (int, error) {
 	return n, nil
 }
 
-// RecallMemories (SQL stores): bm25 over memory_fts when FTS5 is available,
-// otherwise a bounded scan scored by token overlap (Postgres path too).
+// RecallMemories (SQL stores): bm25 over memory_fts when FTS5 is available.
+// Postgres uses the body_tsv GIN index (SPEC 154) and does not stop at
+// recallScanCap. The bounded substring scan remains when that column is absent.
 func (s *SQLiteStore) RecallMemories(q RecallQuery) ([]RecallHit, error) {
 	toks := RecallTokens(q.Query)
 	if len(toks) == 0 || (q.CustomerScoped && (q.CustomerKey == "" || strings.TrimSpace(q.AgentID) == "")) {
@@ -177,10 +181,19 @@ func (s *SQLiteStore) RecallMemories(q RecallQuery) ([]RecallHit, error) {
 			return hits, nil
 		}
 	}
+	if s.bodyTSV {
+		return s.recallTSV(q, tenant, agent, toks, limit)
+	}
 	return s.recallScan(q, tenant, agent, toks, limit)
 }
 
-// recallScope appends the agent and customer filters shared by both paths.
+// recallScope appends the agent and customer filters shared by the FTS and
+// substring scans. Postgres OR recall copies those conditions by hand in
+// recallTSVORCustomerQuery, recallTSVORCustomerBoundQuery,
+// recallTSVORAgentQuery, and recallTSVORBitmapQuery (the agent in the bitmap
+// query is session_id IN that agent's sessions, inside the CTE). A change
+// here must update those queries. TestPostgresRecallORScopeIsolation guards
+// the copy, including customer-window and bitmap-and-customer.
 func recallScope(query string, args []any, q RecallQuery, agent string) (string, []any) {
 	if agent != "" {
 		query += ` AND sess.agent_id = ?`
@@ -269,7 +282,7 @@ func (s *SQLiteStore) PruneEpisodic(before time.Time) (int, error) {
 	if before.IsZero() {
 		return 0, errors.New("before is required")
 	}
-	res, err := s.db.Exec(`DELETE FROM memories WHERE kind=? AND created_at < ?`, KindEpisodic, formatTime(before))
+	res, err := s.db.Exec(`DELETE FROM memories WHERE kind=? AND created_at < ? AND `+s.notImportedEpisodicSQL(), KindEpisodic, formatTime(before))
 	if err != nil {
 		return 0, err
 	}

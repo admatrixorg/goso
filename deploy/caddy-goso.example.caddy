@@ -1,0 +1,49 @@
+# caddy-goso.example.caddy — hai Control Plane sau Caddy (SPEC 191 T04).
+#
+# Đặt tại /opt/omni/caddy-sites/goso.caddy (Caddy của omni nạp qua
+# `import /etc/caddy/sites/*.caddy`), rồi `docker exec omni-web caddy reload`.
+#
+# Vì sao hai upstream: hiện tại chỉ có goso-full-cp:3000, CP chết là sập UI/API dù
+# gateway còn sống. Hai CP + health check giữ dịch vụ khi một cái restart.
+#
+# yêu cầu:  deploy/cp-replica.example.yml  (container goso-full-cp-2, không mở port host)
+#           cả hai CP cùng GATEWAY_URL và cùng image tag.
+
+goso.admatrix.vn {
+	encode gzip
+	header -Server
+
+	log {
+		output file /data/logs/goso.access.log {
+			roll_size 10MiB
+			roll_keep 14
+			roll_keep_for 720h
+		}
+		format filter {
+			wrap json
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			request>headers>Proxy-Authorization delete
+			request>uri regexp "[?].*" ""
+			resp_headers>Set-Cookie delete
+		}
+	}
+
+	# least_conn: /api/chat chờ model lâu, đừng dồn vào một CP.
+	reverse_proxy goso-full-cp:3000 goso-full-cp-2:3000 {
+		lb_policy least_conn
+		health_uri /healthz
+		health_interval 5s
+		health_timeout 2s
+		fail_duration 15s
+		header_up X-Real-IP {remote_host}
+		transport http {
+			response_header_timeout 300s
+		}
+	}
+}
+
+# Khối :80 của omni bắt mọi tên miền, nên phải tự chuyển http → https.
+http://goso.admatrix.vn {
+	redir https://{host}{uri} permanent
+}

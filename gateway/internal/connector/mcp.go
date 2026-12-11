@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -40,6 +41,24 @@ type mcpClient struct {
 	idSeq    atomic.Int64
 	mu       sync.Mutex
 	stdioR   *bufio.Reader
+
+	// sessMu guards sessID, the MCP session a stateful server assigns at
+	// initialize. Streamable-HTTP servers such as the ZaloCRM sidecar reject
+	// every later call with "Server not initialized" until the id is echoed.
+	sessMu sync.Mutex
+	sessID string
+}
+
+func (c *mcpClient) session() string {
+	c.sessMu.Lock()
+	defer c.sessMu.Unlock()
+	return c.sessID
+}
+
+func (c *mcpClient) setSession(id string) {
+	c.sessMu.Lock()
+	c.sessID = id
+	c.sessMu.Unlock()
 }
 
 func newMCPHTTP(cfg Config) (Connector, error) {
@@ -143,12 +162,7 @@ func (c *mcpClient) Health(ctx context.Context) error {
 			return err
 		}
 	}
-	_, err := c.rpc(ctx, "initialize", map[string]any{
-		"protocolVersion": "2024-11-05",
-		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]string{"name": "goso", "version": "0.1.0"},
-	})
-	if err != nil {
+	if err := c.initialize(ctx); err != nil {
 		return unavailable(err)
 	}
 	if c.overlay == nil {
@@ -164,6 +178,65 @@ func (c *mcpClient) Health(ctx context.Context) error {
 	return nil
 }
 
+// errMCPSessionLost marks a call the server rejected because it no longer knows
+// the session: the client starts a new one and retries once.
+var errMCPSessionLost = errors.New("mcp session lost")
+
+// initialize opens the MCP handshake. A stateful server only answers later calls
+// once it has seen the initialize request (and the notification that follows
+// it), so every connection starts here.
+func (c *mcpClient) initialize(ctx context.Context) error {
+	if _, err := c.rpc(ctx, "initialize", map[string]any{
+		"protocolVersion": "2024-11-05",
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]string{"name": "goso", "version": "0.1.0"},
+	}); err != nil {
+		return err
+	}
+	// Best effort: a stateless server does not care, and a failure here must not
+	// make a working connector look down.
+	_ = c.notify(ctx, "notifications/initialized", map[string]any{})
+	return nil
+}
+
+// notify sends a JSON-RPC notification (no id, no result expected).
+func (c *mcpClient) notify(ctx context.Context, method string, params any) error {
+	payload, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+	if err != nil {
+		return err
+	}
+	if c.mode != "http" {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if err := c.ensureStdio(ctx); err != nil {
+			return err
+		}
+		return writeMCPFrame(c.stdio.Stdin, payload)
+	}
+	if err := security.CheckURL(c.endpoint); err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if sid := c.session(); sid != "" {
+		req.Header.Set("Mcp-Session-Id", sid)
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	return nil
+}
+
 func (c *mcpClient) rpc(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	id := c.idSeq.Add(1)
 	payload, err := json.Marshal(map[string]any{
@@ -176,12 +249,20 @@ func (c *mcpClient) rpc(ctx context.Context, method string, params any) (json.Ra
 		return nil, err
 	}
 	if c.mode == "http" {
-		return c.rpcHTTP(ctx, payload, id)
+		res, err := c.rpcHTTP(ctx, payload, id, method)
+		if errors.Is(err, errMCPSessionLost) && method != "initialize" {
+			c.setSession("")
+			if herr := c.initialize(ctx); herr == nil {
+				return c.rpcHTTP(ctx, payload, id, method)
+			}
+			return nil, unavailable(err)
+		}
+		return res, err
 	}
 	return c.rpcStdio(ctx, payload, id)
 }
 
-func (c *mcpClient) rpcHTTP(ctx context.Context, payload []byte, id int64) (json.RawMessage, error) {
+func (c *mcpClient) rpcHTTP(ctx context.Context, payload []byte, id int64, method string) (json.RawMessage, error) {
 	if err := security.CheckURL(c.endpoint); err != nil {
 		return nil, err
 	}
@@ -194,6 +275,11 @@ func (c *mcpClient) rpcHTTP(ctx context.Context, payload []byte, id int64) (json
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
+	if method != "initialize" {
+		if sid := c.session(); sid != "" {
+			req.Header.Set("Mcp-Session-Id", sid)
+		}
+	}
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, unavailable(err)
@@ -202,6 +288,17 @@ func (c *mcpClient) rpcHTTP(ctx context.Context, payload []byte, id int64) (json
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, unavailable(err)
+	}
+	// A stateful server answers initialize with the session it just created.
+	if method == "initialize" {
+		if sid := strings.TrimSpace(resp.Header.Get("Mcp-Session-Id")); sid != "" {
+			c.setSession(sid)
+		}
+	}
+	// 404 on a sessioned call means the server forgot the session (restart or
+	// idle sweep): start a new one instead of reporting the connector down.
+	if resp.StatusCode == http.StatusNotFound && method != "initialize" && c.session() != "" {
+		return nil, errMCPSessionLost
 	}
 	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusBadGateway {
 		return nil, unavailable(fmt.Errorf("mcp http %d", resp.StatusCode))
@@ -493,6 +590,16 @@ func StartFakeMCPStdio(tools []Tool, call func(name string, args map[string]any)
 			req, _ := http.NewRequest(http.MethodPost, "http://stdio/mcp", bytes.NewReader(frame))
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(&rec, req)
+			// A notification has no id and gets no reply: writing one would block
+			// the fake on an unbuffered pipe that the client is not reading.
+			var probe struct {
+				ID     any    `json:"id"`
+				Method string `json:"method"`
+			}
+			_ = json.Unmarshal(frame, &probe)
+			if probe.ID == nil && strings.HasPrefix(probe.Method, "notifications/") {
+				continue
+			}
 			_ = writeMCPFrame(serverOut, rec.body.Bytes())
 		}
 	}()

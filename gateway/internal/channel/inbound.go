@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/mqglobal/goso/gateway/internal/billing"
 	"github.com/mqglobal/goso/gateway/internal/llm"
@@ -49,8 +50,14 @@ func resolveInboundLLM(st store.StoreIface, agent *store.Agent, fallback llm.Pro
 	return provider
 }
 
-func replyInbound(w http.ResponseWriter, r *http.Request, d inboundDeps, agentKey, displayName, dest, text string) {
-	if dest == "" || text == "" {
+// replyInbound answers one message of an older single-bot webhook. dest is
+// where the reply goes; id is GoClaw's identity of the message (session and
+// user key).
+//
+// atts are the message's files and fetch downloads them (nil, nil for a
+// webhook that carries no files).
+func replyInbound(w http.ResponseWriter, r *http.Request, d inboundDeps, agentKey, displayName, dest string, id Identity, text string, atts []Attachment, fetch MediaFetcher) {
+	if dest == "" || (text == "" && len(atts) == 0) {
 		writeOK(w)
 		return
 	}
@@ -65,12 +72,27 @@ func replyInbound(w http.ResponseWriter, r *http.Request, d inboundDeps, agentKe
 		writeOK(w)
 		return
 	}
-	sess := ensureLabeledSession(d.Store, agent.ID, agentKey+":"+dest)
+	if id.Instance == "" {
+		id.Instance = agentKey
+	}
+	if id.ChatID == "" {
+		id.ChatID = dest
+	}
+	if id.ChatID != dest {
+		id.oldLabel = agentKey + ":" + dest
+	}
+	sess := ensureChannelSession(d.Store, agent, id)
+	if sess == nil {
+		writeOKWarning(w, "session unavailable")
+		return
+	}
 
-	reply := answerTurn(r.Context(), d.Store, agent, sess, d.LLM, d.Meter, text)
+	ctx := withContextUser(r.Context(), id)
+	ctx, text = withInboundMedia(ctx, agent, agentKey, text, atts, fetch)
+	reply := answerTurn(ctx, d.Store, agent, sess, d.LLM, d.Meter, text)
 
 	if d.Sender != nil {
-		if err := d.Sender(r.Context(), dest, reply); err != nil {
+		if err := d.Sender(withSlackThread(r.Context(), id.ThreadKey), dest, reply); err != nil {
 			writeOKWarning(w, err.Error())
 			return
 		}
@@ -78,13 +100,81 @@ func replyInbound(w http.ResponseWriter, r *http.Request, d inboundDeps, agentKe
 	writeOK(w)
 }
 
-// answerTurn records one inbound channel message, asks the agent's LLM and
-// records the reply. The prompt is one optional system message
-// (pipeline.ChannelSystem: agent instructions, this customer's memory,
-// bootstrap) followed by the whole thread. Memory never blocks the reply: a
-// recall failure only drops the note. LLM errors become the reply text, as
-// before.
+// answerTurn records one inbound channel message, runs the agent and records
+// the reply. With a TurnRunner wired (serve), the turn goes through the full
+// agent runtime on the channel session: tools, connectors, context files
+// (user key from ctx, see withContextUser), hooks, approvals, customer-scoped
+// recall and the no-invention guardrail. Without one it falls back to one
+// direct model call (answerTurnDirect). Errors become the reply text, as
+// before. The user message is stored exactly once, also when the turn fails.
+// An archived session or a disabled agent does not skip the store or the reply.
 func answerTurn(ctx context.Context, st store.StoreIface, agent *store.Agent, sess *store.Session, fallback llm.Provider, meter *billing.Store, text string) string {
+	reply, err := answerTurnErr(ctx, st, agent, sess, fallback, meter, text)
+	if err != nil {
+		return fmt.Sprintf("LLM error: %v", err)
+	}
+	return reply
+}
+
+// answerTurnErr is answerTurn for a channel that must not show a model error
+// to its customer: on error nothing is stored as the reply and err is set.
+func answerTurnErr(ctx context.Context, st store.StoreIface, agent *store.Agent, sess *store.Session, fallback llm.Provider, meter *billing.Store, text string) (string, error) {
+	if run := currentTurnRunner(); run != nil && agent != nil && sess != nil {
+		return answerTurnRuntime(ctx, run, st, agent, sess, meter, text)
+	}
+	return answerTurnDirect(ctx, st, agent, sess, fallback, meter, text)
+}
+
+// answerTurnRuntime runs the turn through the agent runtime. The runtime
+// stores the user message; when it failed before doing so, it is stored here.
+// Usage is metered on the agent that answered; a provider that reports no
+// usage is estimated, as the HTTP chat path does.
+func answerTurnRuntime(ctx context.Context, run TurnRunner, st store.StoreIface, agent *store.Agent, sess *store.Session, meter *billing.Store, text string) (string, error) {
+	start := time.Now()
+	res, err := run(ctx, sess.ID, text)
+	if err != nil {
+		if !userStoredSince(st, sess.ID, text, start) {
+			_, _ = st.AddMessage(store.Message{SessionID: sess.ID, Role: "user", Content: text})
+		}
+		return "", err
+	}
+	usage := res.Usage
+	if usage.PromptTokens == 0 && usage.CompletionTokens == 0 {
+		usage = llm.EstimateUsage([]llm.Message{{Role: "user", Content: text}}, res.Reply)
+	}
+	billed := res.AgentID
+	if billed == "" {
+		billed = agent.ID
+	}
+	trackUsage(meter, billed, res.Provider, usage)
+	return customerReply(res), nil
+}
+
+// userStoredSince reports whether the session got this user message during
+// the failed turn.
+func userStoredSince(st store.StoreIface, sessionID, text string, since time.Time) bool {
+	msgs, err := st.ListMessages(sessionID)
+	if err != nil {
+		return false
+	}
+	floor := since.Add(-2 * time.Second)
+	for i := len(msgs) - 1; i >= 0; i-- {
+		m := msgs[i]
+		if m == nil || m.CreatedAt.Before(floor) {
+			break
+		}
+		if m.Role == "user" && m.Content == text {
+			return true
+		}
+	}
+	return false
+}
+
+// answerTurnDirect is the fallback without the runtime: one system message
+// (pipeline.ChannelSystem: agent instructions, this customer's memory,
+// bootstrap, guardrail) followed by the whole thread, one model call, no
+// tools. Memory never blocks the reply: a recall failure only drops the note.
+func answerTurnDirect(ctx context.Context, st store.StoreIface, agent *store.Agent, sess *store.Session, fallback llm.Provider, meter *billing.Store, text string) (string, error) {
 	_, _ = st.AddMessage(store.Message{SessionID: sess.ID, Role: "user", Content: text})
 
 	provider := resolveInboundLLM(st, agent, fallback)
@@ -96,32 +186,25 @@ func answerTurn(ctx context.Context, st store.StoreIface, agent *store.Agent, se
 	for _, m := range history {
 		msgs = append(msgs, llm.Message{Role: m.Role, Content: m.Content})
 	}
+	msgs = pipeline.AttachTurnImages(ctx, provider, msgs)
 	reply, usage, err := llm.ChatUsage(ctx, provider, msgs)
 	if err != nil {
-		reply = fmt.Sprintf("LLM error: %v", err)
-	} else if agent != nil {
+		return "", err
+	}
+	if agent != nil {
 		trackUsage(meter, agent.ID, provider.Name(), usage)
 	}
 	_, _ = st.AddMessage(store.Message{SessionID: sess.ID, Role: "assistant", Content: reply})
-	return reply
+	return reply, nil
 }
 
+// ensureNamedAgent finds or creates the default tenant's agent with this key.
+// agent_key is unique per tenant, so the lookup never takes another tenant's
+// agent that happens to share the key.
 func ensureNamedAgent(st store.StoreIface, key, display string) *store.Agent {
-	for _, a := range st.ListAgents() {
-		if a.AgentKey == key {
-			return a
-		}
+	if a := store.FindAgentByKey(st, store.DefaultTenant, key); a != nil {
+		return a
 	}
-	a, _ := st.CreateAgent(store.Agent{AgentKey: key, DisplayName: display})
+	a, _ := st.CreateAgent(store.Agent{TenantID: store.DefaultTenant, AgentKey: key, DisplayName: display})
 	return a
-}
-
-func ensureLabeledSession(st store.StoreIface, agentID, label string) *store.Session {
-	for _, s := range st.ListSessions() {
-		if s.AgentID == agentID && s.Label == label {
-			return s
-		}
-	}
-	sess, _ := st.CreateSession(store.Session{AgentID: agentID, Label: label})
-	return sess
 }

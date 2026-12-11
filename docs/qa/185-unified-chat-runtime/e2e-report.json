@@ -1,0 +1,28 @@
+{
+  "at": "2026-11-29T03:47:42.996Z",
+  "spec": "185",
+  "pass": true,
+  "gates": {
+    "agentsListed": 12,
+    "agentsListedOk": true,
+    "chatReady": true,
+    "toolCardVisible": true,
+    "replyVisible": true,
+    "wsConnected": true,
+    "consoleErrors": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "In HTML, %s cannot be a descendant of <%s>.\nThis will cause a hydration error.%s <button> button \n\n  ...\n    <ErrorBoundary>\n      <Outlet>\n        <RenderedRoute match={{params:{}, ...}} routeContext={{outlet:null, ...}}>\n          <AgentsPage>\n            <div className=\"p-4 sm:p-6...\">\n              <PageHeader>\n              <div>\n              <div className=\"mt-6\">\n                <TooltipProvider>\n                  <TooltipProvider data-slot=\"tooltip-pr...\" delayDuration={0}>\n                    <TooltipProviderProvider scope={undefined} isOpenDelayedRef={{current:true}} delayDuration={0} ...>\n                      <div className=\"grid gap-4...\">\n                        <AgentCard agent={{id:\"sim-ag...\", ...}} onClick={function onClick} ...>\n>                         <button\n>                           type=\"button\"\n>                           onClick={function onClick}\n>                           className=\"flex cursor-pointer flex-col gap-3 rounded-lg border bg-card p-4 text-left tran...\"\n>                         >\n                            <div>\n                            <div>\n                            <div className=\"flex items...\">\n                              <Tooltip>\n                              <Button variant=\"ghost\" size=\"xs\" className=\"text-muted...\" onClick={function onClick}>\n>                               <button\n>                                 data-slot=\"button\"\n>                                 data-variant=\"ghost\"\n>                                 data-size=\"xs\"\n>                                 className={\"inline-flex cursor-pointer items-center justify-center whitespace-nowra...\"}\n>                                 onClick={function onClick}\n>                               >\n                        ...\n                ...\n              ...\n",
+      "<%s> cannot contain a nested %s.\nSee this log for the ancestor stack trace. button <button>"
+    ],
+    "consoleErrorsOk": false,
+    "failedRequests": [],
+    "badGatewayResponses": [],
+    "gatewayResponsesOk": true
+  },
+  "evidence": {
+    "base": "http://127.0.0.1:18089",
+    "ui": "http://127.0.0.1:3003",
+    "sessionKey": "agent:sim-agent-11:ws:direct:e2e-1795924053420",
+    "agent": "sim-du-lieu"
+  }
+}

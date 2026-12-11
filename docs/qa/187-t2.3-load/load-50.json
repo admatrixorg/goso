@@ -1,0 +1,17 @@
+{
+  "runs": 50,
+  "success": 50,
+  "errors": 0,
+  "p50_ms": 96.651,
+  "p95_ms": 124.694,
+  "p99_ms": 167.562,
+  "max_ms": 193.246,
+  "baseline_p95_ms": 0,
+  "heap_before_mb": 2.109130859375,
+  "heap_after_mb": 2.16705322265625,
+  "sys_after_mb": 22.29907989501953,
+  "db_open_connections": 0,
+  "db_max_open_connections": 0,
+  "db_wait_count": 0,
+  "pass": true
+}

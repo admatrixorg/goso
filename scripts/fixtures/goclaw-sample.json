@@ -1,0 +1,330 @@
+{
+  "agents": [
+    {
+      "agent_key": "sim-tu-van-minh-an",
+      "display_name": "Tư vấn Minh An",
+      "model": "gcli/grok-4.7",
+      "instructions": "Tư vấn sản phẩm, xưng em, gọi khách là anh/chị."
+    },
+    {
+      "agent_key": "sim-cskh-eac",
+      "display_name": "CSKH EAC Group",
+      "model": "gcli/grok-4.7",
+      "instructions": "Chăm sóc khách hàng, ưu tiên xử lý khiếu nại trong 2 giờ."
+    },
+    {
+      "agent_key": "sim-don-hang",
+      "display_name": "Điều phối đơn hàng",
+      "model": "gcli/grok-4.7",
+      "instructions": "Theo dõi đơn, cập nhật trạng thái giao vận."
+    },
+    {
+      "agent_key": "sim-bao-gia",
+      "display_name": "Báo giá & hợp đồng",
+      "model": "gcli/grok-4.7",
+      "instructions": "Soạn báo giá theo bảng giá, không tự giảm quá 5%."
+    },
+    {
+      "agent_key": "sim-tuyen-dung",
+      "display_name": "Tuyển dụng",
+      "model": "gcli/grok-4.7",
+      "instructions": "Sàng CV, hẹn phỏng vấn, lưu ý bảo mật dữ liệu ứng viên."
+    },
+    {
+      "agent_key": "sim-marketing",
+      "display_name": "Marketing nội dung",
+      "model": "gcli/grok-4.7",
+      "instructions": "Viết bài theo brand voice, không dùng từ superlative trái luật."
+    },
+    {
+      "agent_key": "sim-ke-toan",
+      "display_name": "Kế toán công nợ",
+      "model": "gcli/grok-4.7",
+      "instructions": "Đối chiếu công nợ, nhắc thanh toán theo lịch."
+    },
+    {
+      "agent_key": "sim-kho-van",
+      "display_name": "Kho vận",
+      "model": "gcli/grok-4.7",
+      "instructions": "Kiểm tồn, đề xuất nhập hàng khi dưới định mức."
+    },
+    {
+      "agent_key": "sim-phap-che",
+      "display_name": "Pháp chế",
+      "model": "gcli/grok-4.7",
+      "instructions": "Rà điều khoản hợp đồng, trích dẫn điều luật khi cần."
+    },
+    {
+      "agent_key": "sim-san-pham",
+      "display_name": "Quản lý sản phẩm",
+      "model": "gcli/grok-4.7",
+      "instructions": "Tổng hợp phản hồi, đề xuất cải tiến theo sprint."
+    },
+    {
+      "agent_key": "sim-giam-doc",
+      "display_name": "Trợ lý giám đốc",
+      "model": "gcli/grok-4.7",
+      "instructions": "Tổng hợp báo cáo tuần, nhắc việc theo deadline."
+    },
+    {
+      "agent_key": "sim-du-lieu",
+      "display_name": "Phân tích dữ liệu",
+      "model": "gcli/grok-4.7",
+      "instructions": "Trả lời bằng số liệu, nêu rõ nguồn và khoảng thời gian."
+    }
+  ],
+  "conversations": [
+    {
+      "q": "Chị muốn mua 20 thùng nước giặt, báo giá giúp chị.",
+      "a": "Dạ em gửi chị báo giá 20 thùng nước giặt: đơn giá 245.000đ/thùng, tổng 4.900.000đ, miễn phí giao nội thành. Chị chốt giúp em địa chỉ giao hàng ạ."
+    },
+    {
+      "q": "Đơn EAC-10294 giao tới đâu rồi?",
+      "a": "Đơn EAC-10294 đang ở kho Thủ Đức, dự kiến giao cho anh trong hôm nay trước 17h. Em sẽ gửi tin nhắn khi tài xế tới."
+    },
+    {
+      "q": "Khách phản ánh hàng bị móp, xử lý sao?",
+      "a": "Em đã tạo phiếu đổi hàng cho khách, hạn xử lý 2 giờ theo SLA. Đề xuất gửi lời xin lỗi và voucher 100.000đ cho lần mua sau ạ."
+    },
+    {
+      "q": "Tóm tắt công nợ tháng 11 giúp anh.",
+      "a": "Công nợ tháng 11: tổng phải thu 1,28 tỷ, đã thu 940 triệu, còn 340 triệu. Quá hạn 30 ngày: 2 khách, tổng 78 triệu."
+    },
+    {
+      "q": "Viết giúp anh caption cho sản phẩm mới.",
+      "a": "Em gửi anh 3 phương án caption ngắn, giọng gần gũi, nhấn vào lợi ích thay vì tính năng. Anh chọn phương án nào em chỉnh tiếp ạ."
+    },
+    {
+      "q": "Tồn kho mã SP-221 còn bao nhiêu?",
+      "a": "Mã SP-221 còn 1.240 sản phẩm, dưới định mức 1.500. Em đề xuất nhập thêm 2.000 trong tuần này ạ."
+    },
+    {
+      "q": "Rà điều khoản phạt trong hợp đồng này.",
+      "a": "Điều 7 quy định phạt 0,05%/ngày nhưng không quá 8% giá trị hợp đồng, phù hợp Điều 301 Luật Thương mại. Em đánh dấu 2 câu cần sửa lại cho rõ."
+    },
+    {
+      "q": "Lên lịch nhắc anh họp lúc 14h thứ Sáu.",
+      "a": "Dạ em đã đặt nhắc việc 14h thứ Sáu, kèm tài liệu họp trong vault. Anh cần em mời thêm ai không ạ?"
+    },
+    {
+      "q": "Sàng 12 CV này, giữ lại 4 phù hợp.",
+      "a": "Em đã sàng 12 CV, giữ 4 hồ sơ khớp JD nhất. Hai hồ sơ thiếu chứng chỉ, em đánh dấu để anh xác nhận ạ."
+    },
+    {
+      "q": "Báo cáo tuần này có gì nổi bật?",
+      "a": "Tuần này có 3 điểm: doanh thu tăng 12%, tồn kho SP-221 dưới định mức, và 2 khiếu nại đã xử lý trong SLA. Em để chi tiết trong file đính kèm."
+    }
+  ],
+  "vault": [
+    {
+      "title": "Quy trình xử lý khiếu nại",
+      "path": "sim/quy-trinh-khieu-nai.md",
+      "body": "Mọi khiếu nại phải được phản hồi trong 2 giờ làm việc. Bước 1: ghi nhận. Bước 2: xác minh với kho. Bước 3: đề xuất đổi/hoàn."
+    },
+    {
+      "title": "Bảng giá đại lý 2026",
+      "path": "sim/bang-gia-dai-ly-2026.md",
+      "body": "Giá đại lý cấp 1 áp dụng từ 01/01/2026. Chiết khấu 12% cho đơn từ 50 thùng."
+    },
+    {
+      "title": "SLA giao hàng nội thành",
+      "path": "sim/sla-giao-hang.md",
+      "body": "Nội thành TP.HCM: trong ngày. Ngoại thành: 24-48 giờ. Tỉnh: 2-4 ngày làm việc."
+    },
+    {
+      "title": "Chính sách đổi trả",
+      "path": "sim/chinh-sach-doi-tra.md",
+      "body": "Đổi trả trong 7 ngày nếu lỗi nhà sản xuất. Hàng móp do vận chuyển được đổi ngay, không tính phí."
+    },
+    {
+      "title": "Quy trình duyệt báo giá",
+      "path": "sim/quy-trinh-bao-gia.md",
+      "body": "Báo giá dưới 50 triệu: sales tự duyệt. Trên 50 triệu: trưởng phòng duyệt. Giảm giá quá 5% cần giám đốc."
+    },
+    {
+      "title": "Hướng dẫn dùng agent CSKH",
+      "path": "sim/huong-dan-cskh.md",
+      "body": "Agent CSKH đọc lịch sử hội thoại, tra đơn theo mã, và luôn xưng em với khách. Không hứa hoàn tiền khi chưa duyệt."
+    },
+    {
+      "title": "Danh mục sản phẩm chủ lực",
+      "path": "sim/danh-muc-san-pham.md",
+      "body": "Nước giặt, nước rửa chén, nước lau sàn, gel tẩy. Mỗi nhóm có 3 quy cách đóng gói."
+    },
+    {
+      "title": "Quy trình onboarding nhân viên",
+      "path": "sim/onboarding.md",
+      "body": "Ngày 1: tài khoản và thiết bị. Ngày 2: đào tạo sản phẩm. Ngày 3-5: kèm cặp với mentor."
+    },
+    {
+      "title": "Báo cáo tuần mẫu",
+      "path": "sim/bao-cao-tuan-mau.md",
+      "body": "Cấu trúc: kết quả kinh doanh, vận hành, rủi ro, việc tuần sau. Số liệu lấy từ dashboard, không ước lượng."
+    },
+    {
+      "title": "Chính sách bảo mật dữ liệu khách",
+      "path": "sim/bao-mat-du-lieu.md",
+      "body": "Không gửi dữ liệu khách ra ngoài. Log truy cập lưu 90 ngày. Sự cố báo trong 24 giờ."
+    }
+  ],
+  "kg": {
+    "entities": [
+      {
+        "name": "Nước giặt",
+        "kind": "product",
+        "body": "Sản phẩm chủ lực, 3 quy cách 3kg/5kg/10kg."
+      },
+      {
+        "name": "Nước rửa chén",
+        "kind": "product",
+        "body": "Dòng phổ thông và dòng cao cấp."
+      },
+      {
+        "name": "EAC Group",
+        "kind": "customer",
+        "body": "Khách đại lý cấp 1, công nợ 340 triệu."
+      },
+      {
+        "name": "Minh An",
+        "kind": "customer",
+        "body": "Khách mua lẻ, ưu tiên giao nhanh nội thành."
+      },
+      {
+        "name": "SLA 2 giờ",
+        "kind": "policy",
+        "body": "Cam kết phản hồi khiếu nại trong 2 giờ làm việc."
+      },
+      {
+        "name": "Kho Thủ Đức",
+        "kind": "location",
+        "body": "Kho chính khu vực TP.HCM."
+      },
+      {
+        "name": "Đơn EAC-10294",
+        "kind": "order",
+        "body": "Đơn đang giao, dự kiến hoàn tất trong ngày."
+      },
+      {
+        "name": "SP-221",
+        "kind": "sku",
+        "body": "Mã tồn kho dưới định mức."
+      },
+      {
+        "name": "Quy trình đổi trả",
+        "kind": "policy",
+        "body": "Đổi trong 7 ngày với lỗi nhà sản xuất."
+      },
+      {
+        "name": "Bảng giá 2026",
+        "kind": "document",
+        "body": "Áp dụng từ 01/01/2026, chiết khấu 12%."
+      }
+    ],
+    "relations": [
+      {
+        "from": "EAC Group",
+        "to": "Nước giặt",
+        "rel": "mua",
+        "body": "Đơn định kỳ hàng tháng."
+      },
+      {
+        "from": "Minh An",
+        "to": "Nước rửa chén",
+        "rel": "mua",
+        "body": "Mua lẻ, giao nội thành."
+      },
+      {
+        "from": "Đơn EAC-10294",
+        "to": "Kho Thủ Đức",
+        "rel": "xuất_từ",
+        "body": "Đang ở kho, chờ giao."
+      },
+      {
+        "from": "SP-221",
+        "to": "Nước giặt",
+        "rel": "thuộc",
+        "body": "Quy cách 5kg."
+      },
+      {
+        "from": "SLA 2 giờ",
+        "to": "Quy trình đổi trả",
+        "rel": "áp_dụng_cho",
+        "body": "Khiếu nại đổi trả."
+      },
+      {
+        "from": "Bảng giá 2026",
+        "to": "EAC Group",
+        "rel": "áp_dụng_cho",
+        "body": "Chiết khấu đại lý cấp 1."
+      },
+      {
+        "from": "Kho Thủ Đức",
+        "to": "Đơn EAC-10294",
+        "rel": "phụ_trách",
+        "body": "Kho xuất hàng."
+      },
+      {
+        "from": "Nước giặt",
+        "to": "SP-221",
+        "rel": "có_mã",
+        "body": "Mã tồn kho tương ứng."
+      },
+      {
+        "from": "Quy trình đổi trả",
+        "to": "SLA 2 giờ",
+        "rel": "tuân_thủ",
+        "body": "Thời hạn phản hồi."
+      },
+      {
+        "from": "EAC Group",
+        "to": "Bảng giá 2026",
+        "rel": "được_áp_dụng",
+        "body": "Giá đại lý."
+      }
+    ]
+  },
+  "cron": [
+    {
+      "spec": "0 8 * * 1-5",
+      "message": "Tổng hợp đơn mới trong ngày và gửi cho điều phối."
+    },
+    {
+      "spec": "0 17 * * *",
+      "message": "Nhắc các đơn chưa giao xong trước 17h."
+    },
+    {
+      "spec": "30 9 * * 1",
+      "message": "Báo cáo công nợ quá hạn đầu tuần."
+    },
+    {
+      "spec": "0 10 1 * *",
+      "message": "Nhắc đối chiếu công nợ đầu tháng."
+    },
+    {
+      "spec": "0 14 * * 5",
+      "message": "Nhắc họp tổng kết tuần lúc 14h."
+    }
+  ],
+  "memories": [
+    {
+      "kind": "preference",
+      "body": "Khách EAC thích nhận báo giá qua Zalo, không gọi điện."
+    },
+    {
+      "kind": "fact",
+      "body": "Kho Thủ Đức đóng cửa Chủ nhật, đơn cuối tuần giao thứ Hai."
+    },
+    {
+      "kind": "decision",
+      "body": "Giảm giá quá 5% phải qua giám đốc duyệt."
+    },
+    {
+      "kind": "preference",
+      "body": "Anh Minh An ưu tiên giao trước 10h sáng."
+    },
+    {
+      "kind": "fact",
+      "body": "SP-221 dưới định mức 1.500 từ ngày 25/11."
+    }
+  ]
+}

@@ -58,7 +58,7 @@ func (a *Anthropic) call(ctx context.Context, messages []Message, stream bool, o
 	if a.APIKey == "" {
 		return "", Usage{}, fmt.Errorf("anthropic: missing API key")
 	}
-	base := a.BaseURL
+	base := rewriteLoopbackURL(a.BaseURL)
 	if base == "" {
 		base = "https://api.anthropic.com"
 	}
@@ -75,6 +75,10 @@ func (a *Anthropic) call(ctx context.Context, messages []Message, stream bool, o
 		case "assistant":
 			in = append(in, anthropicInMsg{Role: "assistant", Content: m.Content})
 		default:
+			if len(m.Images) > 0 {
+				in = append(in, anthropicInMsg{Role: "user", Content: anthropicContentParts(m.Content, m.Images)})
+				continue
+			}
 			in = append(in, anthropicInMsg{Role: "user", Content: m.Content})
 		}
 	}

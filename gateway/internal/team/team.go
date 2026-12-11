@@ -92,8 +92,8 @@ func ResolveMode(st store.StoreIface, agentID string) string {
 func ToolSpecs(mode string) []llm.ToolSpec {
 	delegate := llm.ToolSpec{
 		Name:        ToolDelegate,
-		Description: "Delegate work to another agent. Args: to_agent_id, message, mode=sync|async, bidirectional (bool).",
-		InputSchema: json.RawMessage(`{"type":"object","properties":{"to_agent_id":{"type":"string"},"message":{"type":"string"},"mode":{"type":"string"},"bidirectional":{"type":"boolean"}},"required":["to_agent_id","message"]}`),
+		Description: "Delegate work to another agent of your tenant. Args: to_agent_id (agent id or agent_key), message, mode=sync|async. When this agent has links, only linked agents are allowed.",
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"to_agent_id":{"type":"string"},"message":{"type":"string"},"mode":{"type":"string"}},"required":["to_agent_id","message"]}`),
 	}
 	spawn := llm.ToolSpec{
 		Name:        ToolSpawn,
@@ -196,21 +196,6 @@ func argString(args map[string]any, key string) string {
 	}
 }
 
-func argBool(args map[string]any, key string) bool {
-	v, ok := args[key]
-	if !ok || v == nil {
-		return false
-	}
-	switch t := v.(type) {
-	case bool:
-		return t
-	case string:
-		return strings.EqualFold(t, "true") || t == "1"
-	default:
-		return false
-	}
-}
-
 func asJSON(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -225,6 +210,7 @@ func (svc *Service) spawn(ctx context.Context, agentID string, args map[string]a
 		return "", err
 	}
 	child, err := svc.Store.CreateAgent(store.Agent{
+		TenantID:     parent.TenantID,
 		AgentKey:     parent.AgentKey + "-spawn-" + fmt.Sprintf("%d", time.Now().UnixNano()),
 		DisplayName:  parent.DisplayName,
 		Model:        parent.Model,
@@ -233,7 +219,7 @@ func (svc *Service) spawn(ctx context.Context, agentID string, args map[string]a
 	if err != nil {
 		return "", err
 	}
-	sess, err := svc.Store.CreateSession(store.Session{AgentID: child.ID, Label: "spawn"})
+	sess, err := svc.Store.CreateSession(store.Session{AgentID: child.ID, TenantID: child.TenantID, Label: "spawn"})
 	if err != nil {
 		return "", err
 	}
@@ -258,27 +244,26 @@ func (svc *Service) delegate(ctx context.Context, agentID string, args map[strin
 	if toID == "" || msg == "" {
 		return "", errors.New("to_agent_id and message are required")
 	}
-	if _, err := svc.Store.GetAgent(toID); err != nil {
-		return "", errors.New("target agent not found")
-	}
-	if err := svc.Store.AddAgentLink(agentID, toID); err != nil {
+	target, err := svc.sameTenantAgent(agentID, toID)
+	if err != nil {
 		return "", err
 	}
-	if argBool(args, "bidirectional") {
-		_ = svc.Store.AddAgentLink(toID, agentID)
+	toID = target.ID
+	if err := svc.linkAllows(agentID, toID); err != nil {
+		return "", err
 	}
 	mode := strings.ToLower(argString(args, "mode"))
 	if mode == "" {
 		mode = "sync"
 	}
 	if mode == "async" {
-		id, kind := svc.enqueueAsync(agentID, toID, msg)
+		id, kind := svc.enqueueAsync(ctx, agentID, toID, target.TenantID, msg)
 		return asJSON(map[string]any{"id": id, "kind": kind, "mode": "async"}), nil
 	}
 	if n := depth(ctx); n >= 2 {
 		return "", errors.New("delegation depth exceeded")
 	}
-	sess, err := svc.Store.CreateSession(store.Session{AgentID: toID, Label: "delegate"})
+	sess, err := svc.Store.CreateSession(store.Session{AgentID: toID, TenantID: target.TenantID, Label: "delegate"})
 	if err != nil {
 		return "", err
 	}
@@ -294,7 +279,52 @@ func (svc *Service) delegate(ctx context.Context, agentID string, args map[strin
 	return asJSON(map[string]any{"session_id": sess.ID, "mode": "sync", "reply": reply}), nil
 }
 
-func (svc *Service) enqueueAsync(fromID, toID, msg string) (id, kind string) {
+// sameTenantAgent returns the target agent when it lives in the caller's
+// tenant. The target is an agent id, or an agent_key looked up inside the
+// caller's tenant only. An agent in another tenant answers "not found", the
+// same as a missing one, so a caller cannot probe other tenants' agent ids.
+func (svc *Service) sameTenantAgent(callerID, targetID string) (*store.Agent, error) {
+	notFound := errors.New("target agent not found")
+	caller, err := svc.Store.GetAgent(callerID)
+	if err != nil || caller == nil {
+		return nil, notFound
+	}
+	target, err := svc.Store.GetAgent(targetID)
+	if err != nil || target == nil {
+		target = store.FindAgentByKey(svc.Store, caller.TenantID, targetID)
+	}
+	if target == nil || !store.SameTenant(caller.TenantID, target.TenantID) {
+		return nil, notFound
+	}
+	return target, nil
+}
+
+// linkAllows applies agent links (GoClaw agent_links): an agent with at
+// least one outgoing link may delegate only to the agents it links to. An
+// agent with no links may delegate to any agent of its tenant. Delegating
+// never creates a link; links are managed through the agent links API.
+func (svc *Service) linkAllows(fromID, toID string) error {
+	links, err := svc.Store.ListAgentLinks(fromID)
+	if err != nil || len(links) == 0 {
+		return nil
+	}
+	if svc.Store.HasAgentLink(fromID, toID) {
+		return nil
+	}
+	return errors.New("target agent is not linked: this agent may delegate only to its linked agents")
+}
+
+func (svc *Service) enqueueAsync(ctx context.Context, fromID, toID, tenantID, msg string) (id, kind string) {
+	// SPEC 190 T03: the durable queue is the primary path. The team mailbox and
+	// session fallbacks stay for stores without subagent_tasks or for failures.
+	if tasks := store.SubagentTasks(svc.Store); tasks != nil {
+		if task, err := tasks.CreateSubagentTask(store.SubagentTask{
+			TenantID: tenantID, ParentAgentID: fromID, ChildAgentID: toID,
+			Depth: depth(ctx), Prompt: msg,
+		}); err == nil {
+			return task.ID, "subagent"
+		}
+	}
 	if tm, err := svc.Store.TeamOfAgent(fromID); err == nil && tm != nil {
 		if other, err := svc.Store.TeamOfAgent(toID); err == nil && other != nil && other.ID == tm.ID {
 			m, err := svc.Store.CreateTeamMessage(store.TeamMessage{TeamID: tm.ID, FromAgentID: fromID, Body: msg})
@@ -309,7 +339,7 @@ func (svc *Service) enqueueAsync(fromID, toID, msg string) (id, kind string) {
 			return task.ID, "task"
 		}
 	}
-	sess, err := svc.Store.CreateSession(store.Session{AgentID: toID, Label: "delegate-async"})
+	sess, err := svc.Store.CreateSession(store.Session{AgentID: toID, TenantID: tenantID, Label: "delegate-async"})
 	if err != nil {
 		return "", "error"
 	}
@@ -340,6 +370,9 @@ func (svc *Service) tasks(agentID string, args map[string]any) (string, error) {
 		}
 		return asJSON(map[string]any{"tasks": list}), nil
 	case "create":
+		if err := svc.assigneeOK(agentID, argString(args, "assignee_agent_id")); err != nil {
+			return "", err
+		}
 		task, err := svc.Store.CreateTeamTask(store.TeamTask{
 			TeamID:          tm.ID,
 			Title:           argString(args, "title"),
@@ -354,6 +387,13 @@ func (svc *Service) tasks(agentID string, args map[string]any) (string, error) {
 		id := argString(args, "id")
 		if id == "" {
 			return "", errors.New("id is required")
+		}
+		// Only a task of the caller's own team can be changed.
+		if cur, err := svc.Store.GetTeamTask(id); err != nil || cur == nil || cur.TeamID != tm.ID {
+			return "", errors.New("task not found")
+		}
+		if err := svc.assigneeOK(agentID, argString(args, "assignee_agent_id")); err != nil {
+			return "", err
 		}
 		task, err := svc.Store.UpdateTeamTask(store.TeamTask{
 			ID:              id,
@@ -370,6 +410,18 @@ func (svc *Service) tasks(agentID string, args map[string]any) (string, error) {
 	}
 }
 
+// assigneeOK refuses a task assignee from another tenant. Empty means
+// unassigned and is allowed.
+func (svc *Service) assigneeOK(callerID, assigneeID string) error {
+	if strings.TrimSpace(assigneeID) == "" {
+		return nil
+	}
+	if _, err := svc.sameTenantAgent(callerID, assigneeID); err != nil {
+		return errors.New("assignee agent not found")
+	}
+	return nil
+}
+
 func withTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -381,7 +433,24 @@ func withTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 }
 
 func withDepth(ctx context.Context) context.Context {
-	return context.WithValue(ctx, depthKey{}, depth(ctx)+1)
+	return WithDepth(ctx, depth(ctx)+1)
+}
+
+// WithDepth seeds the delegation depth of a run that starts outside a chat
+// turn (the subagent worker). Every delegate call inside that run adds one.
+func WithDepth(ctx context.Context, n int) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if n < 0 {
+		n = 0
+	}
+	return context.WithValue(ctx, depthKey{}, n)
+}
+
+// Depth reports the delegation depth carried by ctx.
+func Depth(ctx context.Context) int {
+	return depth(ctx)
 }
 
 func depth(ctx context.Context) int {

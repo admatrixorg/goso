@@ -3,9 +3,11 @@
 package store
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestSQLiteStore_CRUD(t *testing.T) {
@@ -344,6 +346,107 @@ func TestSQLiteStore_ConnectorLink(t *testing.T) {
 	}
 }
 
+func TestSQLiteStore_ConnectorTenant(t *testing.T) {
+	s, err := OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatalf("OpenSQLite: %v", err)
+	}
+	defer s.Close()
+	c, err := s.CreateConnector(ConnectorRecord{Name: "no-tenant"})
+	if err != nil {
+		t.Fatalf("CreateConnector: %v", err)
+	}
+	if c.TenantID != DefaultTenant {
+		t.Fatalf("returned tenant %q", c.TenantID)
+	}
+	got, err := s.GetConnector("no-tenant")
+	if err != nil || got.TenantID != DefaultTenant {
+		t.Fatalf("GetConnector %v %+v", err, got)
+	}
+	for _, rec := range []ConnectorRecord{{Name: "c-a", TenantID: "a"}, {Name: "c-b", TenantID: "b"}} {
+		if _, err := s.CreateConnector(rec); err != nil {
+			t.Fatalf("CreateConnector %s: %v", rec.Name, err)
+		}
+	}
+	a := s.ListConnectorsForTenant("a")
+	if len(a) != 1 || a[0].Name != "c-a" {
+		t.Fatalf("tenant a: %+v", a)
+	}
+	all := s.ListConnectors()
+	if len(all) != 3 {
+		t.Fatalf("all connectors: %d", len(all))
+	}
+	seen := map[string]bool{}
+	for _, rec := range all {
+		seen[rec.Name] = true
+	}
+	if !seen["c-a"] || !seen["c-b"] {
+		t.Fatalf("all connectors missing c-a/c-b: %+v", seen)
+	}
+	if def := s.ListConnectorsForTenant(""); len(def) != 1 || def[0].Name != "no-tenant" {
+		t.Fatalf("default tenant: %+v", def)
+	}
+}
+
+func TestSQLiteStore_MigrateConnectorTenant(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "old.db")
+	raw, err := sql.Open("sqlite", sqliteDSN(path))
+	if err != nil {
+		t.Fatalf("open raw: %v", err)
+	}
+	_, err = raw.Exec(`CREATE TABLE connectors (
+		name TEXT PRIMARY KEY,
+		transport TEXT NOT NULL,
+		endpoint TEXT,
+		credential_ref TEXT,
+		schema_version TEXT,
+		enabled INTEGER NOT NULL DEFAULT 1,
+		manifest_url TEXT,
+		manifest_json TEXT,
+		timeout_ms INTEGER,
+		retries INTEGER,
+		created_at TEXT NOT NULL
+	)`)
+	if err != nil {
+		_ = raw.Close()
+		t.Fatalf("create old table: %v", err)
+	}
+	_, err = raw.Exec(`INSERT INTO connectors(name, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		"legacy", "http", "http://x", "", "", 1, "", "", 0, 0, formatTime(time.Now().UTC()))
+	if err != nil {
+		_ = raw.Close()
+		t.Fatalf("insert legacy: %v", err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatalf("close raw: %v", err)
+	}
+
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatalf("migrate old db: %v", err)
+	}
+	got, err := s.GetConnector("legacy")
+	if err != nil || got.TenantID != DefaultTenant {
+		_ = s.Close()
+		t.Fatalf("legacy row %v %+v", err, got)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("close migrated: %v", err)
+	}
+
+	s2, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatalf("second migrate: %v", err)
+	}
+	defer s2.Close()
+	again, err := s2.GetConnector("legacy")
+	if err != nil || again.TenantID != DefaultTenant {
+		t.Fatalf("legacy row after second migrate %v %+v", err, again)
+	}
+}
+
 func TestSQLiteStore_Memory(t *testing.T) {
 	s, err := OpenSQLite(":memory:")
 	if err != nil {
@@ -430,14 +533,14 @@ func TestSQLiteStore_VaultFTSAndLinks(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	defer s.Close()
-	a, err := s.PutVaultDoc(VaultDoc{Title: "Alpha", Path: "alpha.md", SHA256: "aa", Body: "wikilink pineapple [[Beta]]"})
+	a, err := s.PutVaultDoc(VaultDoc{Title: "Alpha", Path: "alpha.md", SHA256: "aa", Body: "wikilink pineapple [[Beta]]", OwnerExplicit: true})
 	if err != nil {
 		t.Fatalf("put: %v", err)
 	}
 	if err := s.ReplaceVaultLinks(a.ID, []string{"Beta"}); err != nil {
 		t.Fatalf("links: %v", err)
 	}
-	b, err := s.PutVaultDoc(VaultDoc{Title: "Beta", Path: "beta.md", SHA256: "bb", Body: "mango [[Alpha]]"})
+	b, err := s.PutVaultDoc(VaultDoc{Title: "Beta", Path: "beta.md", SHA256: "bb", Body: "mango [[Alpha]]", OwnerExplicit: true})
 	if err != nil {
 		t.Fatalf("beta: %v", err)
 	}
@@ -449,15 +552,15 @@ func TestSQLiteStore_VaultFTSAndLinks(t *testing.T) {
 	if err != nil || len(ob) != 1 || ob[0].ToID != b.ID || len(ib) != 1 {
 		t.Fatalf("edges %v %#v %#v", err, ob, ib)
 	}
-	hits, err := s.SearchVault("pineapple")
+	hits, err := s.SearchVault(DefaultTenant, "pineapple")
 	if err != nil || len(hits) == 0 {
 		t.Fatalf("fts pineapple %v %#v vaultFTS=%v", err, hits, s.vaultFTS)
 	}
-	hits, err = s.SearchVault("mango")
+	hits, err = s.SearchVault(DefaultTenant, "mango")
 	if err != nil || len(hits) == 0 {
 		t.Fatalf("fts mango %v %#v", err, hits)
 	}
-	none, err := s.SearchVault("zzzz-absent")
+	none, err := s.SearchVault(DefaultTenant, "zzzz-absent")
 	if err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("empty %v %#v", err, none)
 	}

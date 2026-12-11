@@ -17,7 +17,9 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/billing"
 	"github.com/mqglobal/goso/gateway/internal/builtin"
 	"github.com/mqglobal/goso/gateway/internal/connector"
+	"github.com/mqglobal/goso/gateway/internal/contextfile"
 	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/runservice"
 	"github.com/mqglobal/goso/gateway/internal/secrets"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
@@ -88,6 +90,7 @@ func handleCreateConnector(opt Options) http.HandlerFunc {
 		}
 		rec := store.ConnectorRecord{
 			Name:          name,
+			TenantID:      requestTenant(r),
 			Transport:     transport,
 			Endpoint:      strings.TrimSpace(body.Endpoint),
 			CredentialRef: cred,
@@ -118,7 +121,7 @@ func handleCreateConnector(opt Options) http.HandlerFunc {
 
 func handleListConnectors(opt Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		list := opt.Store.ListConnectors()
+		list := opt.Store.ListConnectorsForTenant(requestTenant(r))
 		if list == nil {
 			list = []*store.ConnectorRecord{}
 		}
@@ -153,6 +156,9 @@ func handleGetConnector(opt Options) http.HandlerFunc {
 			writeErr(w, http.StatusNotFound, "connector not found")
 			return
 		}
+		if hideWrongTenant(w, rec.TenantID, requestTenant(r)) {
+			return
+		}
 		writeJSON(w, http.StatusOK, connectorPublic(opt.Store, rec))
 	}
 }
@@ -163,6 +169,9 @@ func handlePatchConnector(opt Options) http.HandlerFunc {
 		cur, err := opt.Store.GetConnector(name)
 		if err != nil {
 			writeErr(w, http.StatusNotFound, "connector not found")
+			return
+		}
+		if hideWrongTenant(w, cur.TenantID, requestTenant(r)) {
 			return
 		}
 		var body struct {
@@ -252,7 +261,7 @@ func handleListAgentTools(opt Options) http.HandlerFunc {
 				"description":       bt.Tool.Description,
 				"requires_approval": bt.Tool.RequiresApproval,
 				"enabled":           enabled,
-				"configured":        toolConfigured(bt.Connector, bt.Tool.Name),
+				"configured":        toolConfigured(requestTenant(r), bt.Connector, bt.Tool.Name),
 				"granted":           bt.Connector == builtin.ConnectorName || linked[bt.Connector],
 			}
 			out = append(out, item)
@@ -278,7 +287,7 @@ func handleListAgentTools(opt Options) http.HandlerFunc {
 				"description":       spec.Description,
 				"requires_approval": spec.RequiresApproval,
 				"enabled":           enabled,
-				"configured":        builtin.Configured(spec.Name),
+				"configured":        builtin.ConfiguredForTenant(requestTenant(r), spec.Name),
 				"granted":           true,
 			})
 		}
@@ -344,7 +353,9 @@ func handlePatchAgentTool(opt Options) http.HandlerFunc {
 			return
 		}
 		if enabled {
-			_ = opt.Store.LinkAgentConnector(id, connName)
+			if rec, err := opt.Store.GetConnector(connName); err == nil && rec != nil && store.SameTenant(rec.TenantID, requestTenant(r)) {
+				_ = opt.Store.LinkAgentConnector(id, connName)
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"name":      name,
@@ -376,6 +387,11 @@ func handleLinkAgentConnector(opt Options) http.HandlerFunc {
 		}
 		if name == "" {
 			writeErr(w, http.StatusBadRequest, "connector is required")
+			return
+		}
+		conn, err := opt.Store.GetConnector(name)
+		if err != nil || conn == nil || !store.SameTenant(conn.TenantID, requestTenant(r)) {
+			writeErr(w, http.StatusNotFound, "connector not found")
 			return
 		}
 		if err := opt.Store.LinkAgentConnector(agentID, name); err != nil {
@@ -495,6 +511,11 @@ func handleChatRuntime(rt *agent.Runtime, st store.StoreIface, meter *billing.St
 		if rejectIfQuotaExceeded(w, meter) {
 			return
 		}
+		ctx, err := chatContext(r, body)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid context file")
+			return
+		}
 		name := "echo"
 		if provider != nil {
 			name = provider.Name()
@@ -502,7 +523,7 @@ func handleChatRuntime(rt *agent.Runtime, st store.StoreIface, meter *billing.St
 		turn := agent.ChatTurn{MentionAgentID: mention}
 		if chatWantsStream(r, body) {
 			sw := newSSEWriter(w)
-			out, err := rt.ChatWithTurn(r.Context(), body.SessionID, body.Message, body.PromptMode, bool(body.Summarize), turn, sw.delta)
+			out, err := executeChat(ctx, requestTenant(r), rt, body.SessionID, body.Message, body.PromptMode, bool(body.Summarize), turn, sw.delta)
 			if err != nil {
 				if errors.Is(err, llm.ErrProviderNotFound) {
 					writeErr(w, http.StatusBadRequest, "provider not found")
@@ -512,12 +533,20 @@ func handleChatRuntime(rt *agent.Runtime, st store.StoreIface, meter *billing.St
 					writeErr(w, http.StatusBadRequest, "agent not found")
 					return
 				}
-				if errors.Is(err, agent.ErrAgentInactive) {
+				if errors.Is(err, agent.ErrAgentInactive) || errors.Is(err, agent.ErrSessionArchived) {
 					writeErr(w, http.StatusConflict, err.Error())
 					return
 				}
 				if strings.Contains(err.Error(), "unknown prompt_mode") {
 					writeErr(w, http.StatusBadRequest, err.Error())
+					return
+				}
+				if errors.Is(err, store.ErrContextOwnerCap) {
+					sw.errEvent("too_large")
+					return
+				}
+				if errors.Is(err, contextfile.ErrUnavailable) {
+					sw.errEvent("store")
 					return
 				}
 				sw.errEvent(err.Error())
@@ -531,7 +560,7 @@ func handleChatRuntime(rt *agent.Runtime, st store.StoreIface, meter *billing.St
 			sw.data("[DONE]")
 			return
 		}
-		out, err := rt.ChatWithTurn(r.Context(), body.SessionID, body.Message, body.PromptMode, bool(body.Summarize), turn, nil)
+		out, err := executeChat(ctx, requestTenant(r), rt, body.SessionID, body.Message, body.PromptMode, bool(body.Summarize), turn, nil)
 		if err != nil {
 			if errors.Is(err, llm.ErrProviderNotFound) {
 				writeErr(w, http.StatusBadRequest, "provider not found")
@@ -541,12 +570,20 @@ func handleChatRuntime(rt *agent.Runtime, st store.StoreIface, meter *billing.St
 				writeErr(w, http.StatusBadRequest, "agent not found")
 				return
 			}
-			if errors.Is(err, agent.ErrAgentInactive) {
+			if errors.Is(err, agent.ErrAgentInactive) || errors.Is(err, agent.ErrSessionArchived) {
 				writeErr(w, http.StatusConflict, err.Error())
 				return
 			}
 			if strings.Contains(err.Error(), "unknown prompt_mode") {
 				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			if errors.Is(err, store.ErrContextOwnerCap) {
+				writeErr(w, http.StatusBadRequest, "too_large")
+				return
+			}
+			if errors.Is(err, contextfile.ErrUnavailable) {
+				writeErr(w, http.StatusInternalServerError, "store")
 				return
 			}
 			respondChat(w, r, body, "", nil, err, http.StatusBadGateway)
@@ -559,6 +596,23 @@ func handleChatRuntime(rt *agent.Runtime, st store.StoreIface, meter *billing.St
 		recordUsage(meter, billAgent(sess.AgentID, out), billProvider(name, out), llm.EstimateUsage([]llm.Message{{Role: "user", Content: body.Message}}, reply))
 		respondChat(w, r, body, reply, out, nil, 0)
 	}
+}
+
+// executeChat is the one HTTP-side call into the run service. Without a
+// configured service it keeps the old direct-runtime behaviour for tests and
+// embedders that never wire the registry.
+func executeChat(ctx context.Context, tenantID string, rt *agent.Runtime, sessionID, message, promptMode string, summarize bool, turn agent.ChatTurn, onDelta llm.StreamHandler) (*agent.ChatResult, error) {
+	if svc := runservice.Default(); svc != nil {
+		res, err := svc.Execute(ctx, runservice.RunRequest{
+			TenantID: tenantID, SessionID: sessionID, Channel: "http",
+			Message: message, PromptMode: promptMode, Summarize: summarize, Turn: turn, OnDelta: onDelta,
+		})
+		if res != nil {
+			return res.Chat, err
+		}
+		return nil, err
+	}
+	return rt.ChatWithTurn(ctx, sessionID, message, promptMode, summarize, turn, onDelta)
 }
 
 func billAgent(sessionAgent string, out *agent.ChatResult) string {
@@ -654,9 +708,9 @@ func connectorPublic(st store.StoreIface, rec *store.ConnectorRecord) map[string
 	}
 }
 
-func toolConfigured(connectorName, toolName string) bool {
+func toolConfigured(tenant, connectorName, toolName string) bool {
 	if connectorName == builtin.ConnectorName {
-		return builtin.Configured(toolName)
+		return builtin.ConfiguredForTenant(tenant, toolName)
 	}
 	return connectorName != ""
 }
@@ -694,6 +748,9 @@ func handleTestConnector(opt Options) http.HandlerFunc {
 		rec, err := opt.Store.GetConnector(name)
 		if err != nil {
 			writeErr(w, http.StatusNotFound, "connector not found")
+			return
+		}
+		if hideWrongTenant(w, rec.TenantID, requestTenant(r)) {
 			return
 		}
 		start := time.Now()
