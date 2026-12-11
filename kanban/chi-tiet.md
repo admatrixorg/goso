@@ -13,8 +13,7 @@
 - **[CHUYEN-GOSO](https://github.com/admatrixmdp/admatrix-process)** Chuyển dữ liệu GoClaw (Mac mini) sang Goso trên VPS 2 (bảng riêng ở admatrix-process) — *Owner: Lead* — ➡️ Xem tiến độ từng bước trên bảng admatrix-process; không chép thẻ sang đây
   - Issue #26 (tổng), #30 (kiểm VPS 2), #32 (nghiệm thu 9router, chờ anh Dat)
 
-## 3. 🔎 In Review (`6/4 — vượt WIP`) — ĐIỂM NGHẼN
-- **[#38](https://github.com/admatrixorg/goso/pull/38)** docs: Memory v3 specs 153–169 (MQG-229) (SPEC MQG-229, `cursor/memory-v3-specs-153-169-ff9f`, `CONFLICTING`, xung đột với main, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Rebase lên main rồi gộp (chỉ tài liệu) ⚠️
+## 3. 🔎 In Review (`5/4 — vượt WIP`) — ĐIỂM NGHẼN
 - **[#24](https://github.com/admatrixorg/goso/pull/24)** feat(bridge): score knowledge chunks with Jev before injection (`cursor/jev-knowledge-filter-f553`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Chạy test bridge rồi gộp hoặc đóng ⚠️
 - **[#23](https://github.com/admatrixorg/goso/pull/23)** fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss) (`fix/replycheck-customer-words`, đứng từ 02/11) — *Owner: admatrixmdp* — ➡️ Chạy test replycheck rồi gộp hoặc đóng ⚠️
 - **[#187](https://github.com/admatrixorg/goso/pull/187)** feat(store): verify độ phủ timestamptz + FK 7→11 trên prod (SPEC 190 T10 giai đoạn 2) (SPEC SPEC 190 T10, `feat/190-timestamptz-verify`, `UNKNOWN`, chờ CI — verify timestamptz) — *Owner: Lead* — ➡️ CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts
@@ -26,7 +25,9 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`43`)
+## 5. ✅ Done (`44`)
+- **[#38](https://github.com/admatrixorg/goso/pull/38)** docs: Memory v3 specs 153–169 (MQG-229) (SPEC MQG-229, `cursor/memory-v3-specs-153-169-ff9f`, `MERGEABLE`, giữ 153–154 của main (đã làm ở #39, #41, #44); thêm spec 155–169) — *Owner: admatrixmdp* — ➡️ Rebase lên main rồi gộp (chỉ tài liệu)
+
 **Gộp trong 7 ngày (`18`):**
 - **[#178](https://github.com/admatrixorg/goso/pull/178)** feat(skill): lưu lịch sử skill_versions mỗi lần ghi SKILL.md (SPEC 190 T09) (SPEC SPEC 190 T09, `feat/190-skill-versions`, `MERGED`, gộp 07/12 (cebcead)) — *Owner: Lead*
   - Append-only + API versions
@@ -109,12 +110,12 @@
 | ID | Cột | Owner | Stream | Trạng thái | Mergeable | Head | Điểm nghẽn | Bước tiếp theo |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [CHUYEN-GOSO](https://github.com/admatrixmdp/admatrix-process) | Doing | Lead | Vận hành / CI | bảng riêng ở admatrix-process |  |  |  | Xem tiến độ từng bước trên bảng admatrix-process; không chép thẻ sang đây |
-| [#38](https://github.com/admatrixorg/goso/pull/38) | In Review | admatrixmdp | Tài liệu / spec | xung đột với main, đứng từ 12/11 | CONFLICTING | `cursor/memory-v3-specs-153-169-ff9f` | Có | Rebase lên main rồi gộp (chỉ tài liệu) |
 | [#24](https://github.com/admatrixorg/goso/pull/24) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/jev-knowledge-filter-f553` | Có | Chạy test bridge rồi gộp hoặc đóng |
 | [#23](https://github.com/admatrixorg/goso/pull/23) | In Review | admatrixmdp | Sửa lỗi | đứng từ 02/11 |  | `fix/replycheck-customer-words` | Có | Chạy test replycheck rồi gộp hoặc đóng |
 | [#187](https://github.com/admatrixorg/goso/pull/187) | In Review | Lead | Vận hành / CI | chờ CI — verify timestamptz | UNKNOWN | `feat/190-timestamptz-verify` |  | CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts |
 | [#174](https://github.com/admatrixorg/goso/pull/174) | In Review | Lead | Tài liệu / spec | chờ review — 13 ticket Lớp A + Lớp B | UNKNOWN | `docs/190-final-layers` |  | Review graph + seam rồi gộp để mở đường implement |
 | [#10](https://github.com/admatrixorg/goso/pull/10) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/chat-project-sidebar-a600` | Có | Xem lại giao diện rồi gộp hoặc đóng |
+| [#38](https://github.com/admatrixorg/goso/pull/38) | Done | admatrixmdp | Tài liệu / spec | giữ 153–154 của main (đã làm ở #39, #41, #44); thêm spec 155–169 | MERGEABLE | `cursor/memory-v3-specs-153-169-ff9f` |  | Rebase lên main rồi gộp (chỉ tài liệu) |
 | [#178](https://github.com/admatrixorg/goso/pull/178) | Done | Lead | Tính năng | gộp 07/12 (cebcead) | MERGED | `feat/190-skill-versions` |  |  |
 | [#177](https://github.com/admatrixorg/goso/pull/177) | Done | Lead | Vận hành / CI | gộp 07/12 (2e9db4d) | MERGED | `feat/190-deploy-provenance` |  |  |
 | [#176](https://github.com/admatrixorg/goso/pull/176) | Done | Lead | Tính năng | gộp 07/12 (c829301) | MERGED | `feat/190-channel-instance` |  |  |
