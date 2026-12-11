@@ -12,6 +12,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ### Added
 
+- Bridge pre-send check: tách nguồn đối chiếu. SHOP FACTS (prompt agent, knowledge, vault) xác minh mọi thứ; CUSTOMER WORDS (tin khách gửi + memory note) chỉ xác minh mã đơn/mã tham chiếu, SĐT và ngày hẹn của chính khách. Ưu đãi (mã voucher/giảm giá/quà, số tiền, %, giá khuyến mãi, hạn khuyến mãi) chỉ hợp lệ khi có trong SHOP FACTS; memory không bao giờ xác minh ưu đãi; câu hỏi `unsupported_offer` gửi Clef chỉ kèm shop facts. Sửa: lặp lại mã đơn khách đưa (TEST-C-5508) không còn bị giữ nhầm; voucher khách tự nêu (VOUCHER-C-5508 giảm 200.000đ) bị giữ. Eval 78 mẫu.
 - T9.2: parity tool now ships in the image (`goso-parity`), DSN ping, `scripts/parity/run.sh`; 7d production report with KPI verdict and rollback evidence. 
 - T9.1: Postgres advisory leases make cron/heartbeat/channel/queue/usage/consolidation loops single-owner across replicas; `/readyz` + drain flag for rolling deploys; Postgres pool 32. 
 - T8.2: migration 9 lookup indexes; idempotent `goso-backfill` (vault links, usage rollups, data_migrations); Postgres timestamptz shadow columns + sync triggers for 19 timestamp columns; image ships backfill. 
