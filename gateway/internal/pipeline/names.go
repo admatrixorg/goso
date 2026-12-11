@@ -62,10 +62,11 @@ func advertisedBase(name string) string {
 	return n
 }
 
-// IsMemoryTool reports memory_search / memory_expand (no connector).
+// IsMemoryTool reports memory_search / memory_expand / memory_get and
+// knowledge_graph_search (no connector).
 func IsMemoryTool(name string) bool {
 	switch advertisedBase(name) {
-	case ToolMemorySearch, ToolMemoryExpand:
+	case ToolMemorySearch, ToolMemoryExpand, ToolMemoryGet, ToolKnowledgeGraphSearch:
 		return true
 	default:
 		return false
@@ -76,6 +77,16 @@ func IsMemoryTool(name string) bool {
 func IsSessionTool(name string) bool {
 	switch advertisedBase(name) {
 	case ToolSessionsList, ToolSessionsHistory:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsSkillTool reports use_skill / skill_search, including the advertised builtin__ form.
+func IsSkillTool(name string) bool {
+	switch advertisedBase(name) {
+	case "use_skill", "skill_search":
 		return true
 	default:
 		return false

@@ -91,6 +91,12 @@ Xem `.env.example` và `docs/SETUP.md`. Trong Docker:
 | `BACKUP_INTERVAL_SECONDS` | `3600` | Chỉ overlay prod |
 | `GOSO_OTEL_ENDPOINT` | (unset) | Optional OTLP HTTP JSON URL. Unset = noop. Profile `otel`: compose-network `http://jaeger:4318/v1/traces`; host `http://127.0.0.1:4318/v1/traces`. No Grafana Cloud keys (DI-18). |
 
+## SPEC 182 — KG `customer_key` (Postgres)
+
+Startup only adds `customer_key TEXT NOT NULL DEFAULT ''` on `kg_entities` and `kg_relations`. That is add-only: existing rows stay, with `customer_key ''`. The gateway does **not** build `idx_kg_entities_customer` `(tenant_id, agent_id, customer_key)` or `idx_kg_relations_customer` `(tenant_id, customer_key)` at startup.
+
+Those indexes are `CREATE INDEX CONCURRENTLY` in `docs/qa/182-kg-customer-scope/migration.sql`. Production runs that file only after a backup, off-hours, and Dat's approval, and only after the column exists. Do not wrap the statements in a transaction. Details and rollback: `docs/qa/182-kg-customer-scope/README.md`. SQLite creates the same indexes when the file opens.
+
 ## Không nằm trong SPEC này
 
 - Kubernetes / Helm
@@ -103,3 +109,33 @@ Xem `.env.example` và `docs/SETUP.md`. Trong Docker:
 - **Permission `/data/goso.db`** — image chạy user `goso` (uid 1000); volume mới kế thừa quyền từ image.
 - **Cổng đã chiếm** — đổi mapping `8080:8080` / `3000:3000` trong `compose.yml`.
 - **`curl 127.0.0.1:8080` ra UI lạ (không phải GOSO)** — một process khác đang listen `127.0.0.1:8080` (bind cụ thể thắng Docker `*:8080` trên macOS). Kiểm tra `lsof -nP -iTCP:8080 -sTCP:LISTEN`. Gateway trong container vẫn healthy (`docker exec goso-gateway-1 wget -qO- http://127.0.0.1:8080/healthz`); Control Plane `:3000/healthz` proxy cùng JSON.
+## VPS 2 — deploy theo commit (SPEC 191)
+
+Trên VPS 2, compose nằm ngoài repo (`/opt/omni/goso-full/compose.yml`) và **phải** dùng biến
+`${GOSO_GATEWAY_IMAGE}` / `${GOSO_CP_IMAGE}`; `scripts/deploy.sh --check` từ chối file pin tay.
+
+```bash
+# kiểm cấu hình, không đụng container
+COMPOSE=/opt/omni/goso-full/compose.yml scripts/deploy.sh --check
+
+# deploy (build + preflight + health + state)
+# VPS 2 merges an override and keeps compose outside the repo, so pass all three.
+COMPOSE=/opt/omni/goso-full/compose.yml \
+COMPOSE_EXTRA=/opt/omni/goso-full-deploy/override.yml \
+PROJECT_NAME=goso-full PROJECT_DIR=/opt/omni/goso-full \
+HEALTH_URL=http://127.0.0.1:18090/healthz READY_URL=http://127.0.0.1:18090/readyz \
+PREFLIGHT_ARGS="--backup-dir /opt/omni/backups/goso-full-pg --env-file /opt/omni/goso-full/.env" \
+  scripts/deploy.sh
+
+# rollback về đúng hai image của lần trước
+COMPOSE=/opt/omni/goso-full/compose.yml scripts/deploy.sh --rollback
+
+# cổng kiểm độc lập, dùng trong cron/alert
+scripts/prod-preflight.sh --compose /opt/omni/goso-full/compose.yml \
+  --git-dir /opt/omni/goso-full/src \
+  --backup-dir /opt/omni/backups/goso-full-pg --json
+```
+
+Chi tiết vận hành: `docs/RUNBOOK.md` §11. Template hai Control Plane sau Caddy:
+`deploy/caddy-goso.example.caddy` + `deploy/cp-replica.example.yml`. Luật alert:
+`deploy/alerts/goso-rules.yml`.

@@ -10,12 +10,13 @@ import (
 
 // Fake is an in-memory connector for unit tests (no network).
 type Fake struct {
-	name   string
-	mu     sync.Mutex
-	tools  []Tool
-	calls  []FakeCall
-	health error
-	invoke func(ctx context.Context, tool string, args map[string]any) (*InvokeResult, error)
+	name      string
+	mu        sync.Mutex
+	tools     []Tool
+	calls     []FakeCall
+	listCalls int
+	health    error
+	invoke    func(ctx context.Context, tool string, args map[string]any) (*InvokeResult, error)
 }
 
 // FakeCall records an Invoke.
@@ -33,9 +34,17 @@ func NewFake(name string, tools []Tool) *Fake {
 
 func (f *Fake) Name() string { return f.name }
 
+// ListCalls reports how many times ListTools ran (tests the tool cache).
+func (f *Fake) ListCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.listCalls
+}
+
 func (f *Fake) ListTools(context.Context) ([]Tool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.listCalls++
 	out := make([]Tool, len(f.tools))
 	copy(out, f.tools)
 	return out, nil

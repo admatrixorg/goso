@@ -3,6 +3,7 @@
 package store
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -10,11 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	schemamigrate "github.com/mqglobal/goso/gateway/internal/migrate"
 
 	_ "modernc.org/sqlite"
 )
@@ -28,6 +32,13 @@ type SQLiteStore struct {
 	kgFTS    bool
 	pg       bool
 	vector   bool
+	// bodyTSV is set on Postgres after SPEC 154 adds the generated body_tsv
+	// columns. SQLite stays false and keeps FTS5.
+	bodyTSV bool
+	// vaultChunks is set on Postgres when vault_chunks exists (pgvector).
+	vaultChunks bool
+	// vecSchema is the quoted schema of the pgvector extension.
+	vecSchema string
 }
 
 var _ StoreIface = (*SQLiteStore)(nil)
@@ -65,6 +76,32 @@ func OpenSQLite(path string) (*SQLiteStore, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// OpenSQLiteReadOnly opens an existing SQLite file without migrating and
+// without creating the file. Writes through this handle fail.
+func OpenSQLiteReadOnly(path string) (*SQLiteStore, error) {
+	if err := RefusePostgres(path); err != nil {
+		return nil, err
+	}
+	path = strings.TrimSpace(path)
+	if path == "" || path == ":memory:" {
+		return nil, errors.New("open database failed")
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return nil, errors.New("open database failed")
+	}
+	u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)"}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return nil, errors.New("open database failed")
+	}
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, errors.New("open database failed")
+	}
+	return &SQLiteStore{db: &sqlHandle{db: db}}, nil
 }
 
 // SQLiteBusyTimeoutMS is how long a SQLite connection waits for a lock held by
@@ -114,11 +151,22 @@ func sqliteWALEnabled() bool {
 	return true
 }
 
+// agentImportMapCreate is the source-id map for the offline agent importer.
+// Both engines create it on open. The importer does not create it at runtime.
+const agentImportMapCreate = `CREATE TABLE IF NOT EXISTS goclaw_agent_import_map (
+	dest_tenant TEXT NOT NULL,
+	source_table TEXT NOT NULL,
+	source_key TEXT NOT NULL,
+	goso_kind TEXT NOT NULL,
+	goso_ref TEXT NOT NULL,
+	PRIMARY KEY (dest_tenant, source_table, source_key)
+)`
+
 func (s *SQLiteStore) migrate() error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS agents (
 			id TEXT PRIMARY KEY,
-			agent_key TEXT NOT NULL UNIQUE,
+			agent_key TEXT NOT NULL,
 			display_name TEXT,
 			model TEXT,
 			llm_provider TEXT,
@@ -187,11 +235,13 @@ func (s *SQLiteStore) migrate() error {
 		`CREATE TABLE IF NOT EXISTS vault_docs (
 			id TEXT PRIMARY KEY,
 			title TEXT NOT NULL,
-			path TEXT NOT NULL UNIQUE,
+			path TEXT NOT NULL,
 			sha256 TEXT NOT NULL,
 			mtime TEXT NOT NULL,
 			body TEXT,
-			tenant_id TEXT NOT NULL DEFAULT 'default'
+			tenant_id TEXT NOT NULL DEFAULT 'default',
+			owner_explicit INTEGER NOT NULL DEFAULT 0,
+			UNIQUE(tenant_id, path)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_vault_docs_title ON vault_docs(title)`,
 		`CREATE TABLE IF NOT EXISTS vault_links (
@@ -273,7 +323,8 @@ func (s *SQLiteStore) migrate() error {
 			message TEXT NOT NULL,
 			enabled INTEGER NOT NULL DEFAULT 1,
 			last_run TEXT,
-			last_error TEXT NOT NULL DEFAULT ''
+			last_error TEXT NOT NULL DEFAULT '',
+			tenant_id TEXT NOT NULL DEFAULT 'default'
 		)`,
 		`CREATE TABLE IF NOT EXISTS llm_providers (
 			name TEXT PRIMARY KEY,
@@ -326,7 +377,8 @@ func (s *SQLiteStore) migrate() error {
 			valid_until TEXT,
 			created_at TEXT NOT NULL,
 			agent_id TEXT NOT NULL DEFAULT '',
-			provenance TEXT NOT NULL DEFAULT ''
+			provenance TEXT NOT NULL DEFAULT '',
+			customer_key TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_kg_entities_tenant ON kg_entities(tenant_id)`,
 		`CREATE TABLE IF NOT EXISTS kg_relations (
@@ -338,7 +390,8 @@ func (s *SQLiteStore) migrate() error {
 			body TEXT,
 			valid_from TEXT NOT NULL,
 			valid_until TEXT,
-			provenance TEXT NOT NULL DEFAULT ''
+			provenance TEXT NOT NULL DEFAULT '',
+			customer_key TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_kg_relations_tenant ON kg_relations(tenant_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_kg_relations_from ON kg_relations(from_id)`,
@@ -369,12 +422,28 @@ func (s *SQLiteStore) migrate() error {
 			values_json TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS context_files (
+			id TEXT PRIMARY KEY,
+			tenant_id TEXT NOT NULL,
+			scope TEXT NOT NULL,
+			owner_id TEXT NOT NULL,
+			name TEXT NOT NULL,
+			body TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			UNIQUE(tenant_id, scope, owner_id, name)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_context_files_owner ON context_files(tenant_id, scope, owner_id)`,
+		agentImportMapCreate,
+		ingestJobCreateTable,
+		ingestJobCreateIndex,
 	}
 	for _, stmt := range stmts {
 		if _, err := s.db.Exec(stmt); err != nil {
 			return fmt.Errorf("migrate: %w", err)
 		}
 	}
+	_, _ = s.db.Exec(`ALTER TABLE channel_config ADD COLUMN settings TEXT NOT NULL DEFAULT '{}'`)
 	_, _ = s.db.Exec(`ALTER TABLE agents ADD COLUMN instructions TEXT`)
 	_, _ = s.db.Exec(`ALTER TABLE agents ADD COLUMN orchestration_mode TEXT`)
 	_, _ = s.db.Exec(`ALTER TABLE agents ADD COLUMN llm_provider TEXT`)
@@ -395,6 +464,7 @@ func (s *SQLiteStore) migrate() error {
 	_, _ = s.db.Exec(`ALTER TABLE teams ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'`)
 	_, _ = s.db.Exec(`ALTER TABLE webhooks ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'`)
 	_, _ = s.db.Exec(`ALTER TABLE llm_providers ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'`)
+	_, _ = s.db.Exec(`ALTER TABLE connectors ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'`)
 	_, _ = s.db.Exec(`ALTER TABLE llm_providers ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1`)
 	_, _ = s.db.Exec(`ALTER TABLE cron_jobs ADD COLUMN last_error TEXT NOT NULL DEFAULT ''`)
 	_, _ = s.db.Exec(`ALTER TABLE webhooks ADD COLUMN endpoint TEXT NOT NULL DEFAULT ''`)
@@ -402,6 +472,9 @@ func (s *SQLiteStore) migrate() error {
 	_, _ = s.db.Exec(`ALTER TABLE kg_entities ADD COLUMN provenance TEXT NOT NULL DEFAULT ''`)
 	_, _ = s.db.Exec(`ALTER TABLE kg_relations ADD COLUMN provenance TEXT NOT NULL DEFAULT ''`)
 	_, _ = s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_kg_entities_agent ON kg_entities(agent_id)`)
+	if err := s.migrateKGCustomerKey(); err != nil {
+		return err
+	}
 	_, _ = s.db.Exec(`UPDATE agents SET tenant_id='default' WHERE tenant_id IS NULL OR tenant_id=''`)
 	_, _ = s.db.Exec(`UPDATE sessions SET tenant_id='default' WHERE tenant_id IS NULL OR tenant_id=''`)
 	_, _ = s.db.Exec(`UPDATE memories SET tenant_id='default' WHERE tenant_id IS NULL OR tenant_id=''`)
@@ -409,6 +482,11 @@ func (s *SQLiteStore) migrate() error {
 	_, _ = s.db.Exec(`UPDATE teams SET tenant_id='default' WHERE tenant_id IS NULL OR tenant_id=''`)
 	_, _ = s.db.Exec(`UPDATE webhooks SET tenant_id='default' WHERE tenant_id IS NULL OR tenant_id=''`)
 	_, _ = s.db.Exec(`UPDATE llm_providers SET tenant_id='default' WHERE tenant_id IS NULL OR tenant_id=''`)
+	// SPEC 183: SQLite backfill and indexes. Postgres startup stays add-only;
+	// its UPDATE and CREATE INDEX CONCURRENTLY live in the rollout file.
+	if err := s.migrateCronTenant(); err != nil {
+		return err
+	}
 	_, _ = s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_agents_tenant ON agents(tenant_id)`)
 	_, _ = s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_sessions_tenant ON sessions(tenant_id)`)
 	_, _ = s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_memories_tenant ON memories(tenant_id)`)
@@ -419,10 +497,205 @@ func (s *SQLiteStore) migrate() error {
 	if err := s.migrateMemoryCustomerKey(); err != nil {
 		return err
 	}
+	if err := s.migrateVaultScope(); err != nil {
+		return err
+	}
 	s.initFTS()
 	s.initVaultFTS()
 	s.initKGFTS()
+	if err := s.migrateContacts(); err != nil {
+		return err
+	}
+	if err := s.migrateTenantRegistry(); err != nil {
+		return err
+	}
+	if err := s.migrateAPIKeys(); err != nil {
+		return err
+	}
+	if err := s.migrateIngestConvert(); err != nil {
+		return err
+	}
+	if err := s.migrateImportSource(); err != nil {
+		return err
+	}
+	if err := s.migrateAgentKeyScope(); err != nil {
+		return fmt.Errorf("migrate agent_key scope: %w", err)
+	}
+	if err := s.migrateAgentLinkTenant(); err != nil {
+		return fmt.Errorf("migrate agent_links tenant: %w", err)
+	}
+	if err := s.migrateHooks(); err != nil {
+		return fmt.Errorf("migrate hooks: %w", err)
+	}
+
+	if err := s.migrateHookExecutions(); err != nil {
+		return fmt.Errorf("migrate hook executions: %w", err)
+	}
+
+	if err := s.migrateVaultVersions(); err != nil {
+		return fmt.Errorf("migrate vault versions: %w", err)
+	}
+
+	if err := s.migrateKGDedup(); err != nil {
+		return fmt.Errorf("migrate kg dedup: %w", err)
+	}
+
+	if err := s.migratePairedDevices(); err != nil {
+		return fmt.Errorf("migrate paired devices: %w", err)
+	}
+
+	if err := s.migrateAgentConfigPermissions(); err != nil {
+		return fmt.Errorf("migrate agent config permissions: %w", err)
+	}
+
+	if err := s.migrateCLIGrants(); err != nil {
+		return fmt.Errorf("migrate cli grants: %w", err)
+	}
+	if err := s.migrateAuthUsers(); err != nil {
+		return fmt.Errorf("migrate auth users: %w", err)
+	}
+	if err := s.migrateAuthSessions(); err != nil {
+		return fmt.Errorf("migrate auth sessions: %w", err)
+	}
+	if err := s.migrateExtras(); err != nil {
+		return fmt.Errorf("migrate extras: %w", err)
+	}
+
+	if err := s.migrateTeamTaskExtras(); err != nil {
+		return fmt.Errorf("migrate team task extras: %w", err)
+	}
+
+	if err := s.migrateTeamTasksExt(); err != nil {
+		return fmt.Errorf("migrate team tasks ext: %w", err)
+	}
+
+	if err := s.migrateTelemetry(); err != nil {
+		return fmt.Errorf("migrate telemetry: %w", err)
+	}
+
+	if err := s.migrateTimelineExt(); err != nil {
+		return fmt.Errorf("migrate timeline ext: %w", err)
+	}
+	if err := s.migrateUsage(); err != nil {
+		return fmt.Errorf("migrate usage: %w", err)
+	}
+
+	if err := s.migrateSkills(); err != nil {
+		return fmt.Errorf("migrate skills: %w", err)
+	}
+
+	if err := s.migrateMCPGrants(); err != nil {
+		return fmt.Errorf("migrate mcp grants: %w", err)
+	}
+	if err := s.backfillTaskSubject(); err != nil {
+		return fmt.Errorf("backfill task subject: %w", err)
+	}
+	if err := s.migrateWorkstations(); err != nil {
+		return fmt.Errorf("migrate workstations: %w", err)
+	}
+	if err := s.migrateToolSettings(); err != nil {
+		return fmt.Errorf("migrate tool settings: %w", err)
+	}
+	if err := s.migrateVaultAccess(); err != nil {
+		return err
+	}
+	if err := schemamigrate.Ensure(context.Background(), s.db.db, "sqlite", storeMigrations()); err != nil {
+		return err
+	}
 	return nil
+}
+
+// vaultMigrateFault, when set, aborts migrateVaultScope at a named step.
+// Tests use it to prove the migration is transactional. Production leaves it nil.
+var vaultMigrateFault func(step string) error
+
+// migrateVaultScope makes (tenant_id, path) the uniqueness key. A database
+// created with a global path UNIQUE is rebuilt in place. Rows are copied, not
+// moved on disk, and owner_explicit stays 0 so unclear legacy rows are not
+// assigned. Postgres uses the same method from migratePostgres.
+func (s *SQLiteStore) migrateVaultScope() error {
+	if s.pg {
+		return s.migrateVaultScopePostgres()
+	}
+	var ddl string
+	if err := s.db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='vault_docs'`).Scan(&ddl); err != nil {
+		return err
+	}
+	if strings.Contains(ddl, "UNIQUE(tenant_id, path)") {
+		_, _ = s.db.Exec(`ALTER TABLE vault_docs ADD COLUMN owner_explicit INTEGER NOT NULL DEFAULT 0`)
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, trig := range []string{"vault_docs_ai", "vault_docs_au", "vault_docs_ad"} {
+		if _, err := tx.Exec(`DROP TRIGGER IF EXISTS ` + trig); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`CREATE TABLE vault_docs_scoped (
+		id TEXT PRIMARY KEY,
+		title TEXT NOT NULL,
+		path TEXT NOT NULL,
+		sha256 TEXT NOT NULL,
+		mtime TEXT NOT NULL,
+		body TEXT,
+		tenant_id TEXT NOT NULL DEFAULT 'default',
+		owner_explicit INTEGER NOT NULL DEFAULT 0,
+		UNIQUE(tenant_id, path)
+	)`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO vault_docs_scoped(id, title, path, sha256, mtime, body, tenant_id, owner_explicit)
+		SELECT id, title, path, sha256, mtime, COALESCE(body, ''), COALESCE(NULLIF(tenant_id, ''), 'default'), 0 FROM vault_docs`); err != nil {
+		return err
+	}
+	if vaultMigrateFault != nil {
+		if err := vaultMigrateFault("copied"); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`DROP TABLE vault_docs`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`ALTER TABLE vault_docs_scoped RENAME TO vault_docs`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_vault_docs_title ON vault_docs(title)`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_vault_docs_tenant ON vault_docs(tenant_id)`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DROP TABLE IF EXISTS vault_fts`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *SQLiteStore) migrateVaultScopePostgres() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`ALTER TABLE vault_docs ADD COLUMN IF NOT EXISTS owner_explicit INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	if vaultMigrateFault != nil {
+		if err := vaultMigrateFault("postgres-altered"); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`ALTER TABLE vault_docs DROP CONSTRAINT IF EXISTS vault_docs_path_key`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_vault_docs_tenant_path ON vault_docs (tenant_id, path)`); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *SQLiteStore) initFTS() {
@@ -552,8 +825,13 @@ func (s *SQLiteStore) CreateAgent(a Agent) (*Agent, error) {
 	now := time.Now().UTC()
 	a.CreatedAt = now
 	a.UpdatedAt = now
-	a.Enabled = true
 	en := 1
+	if a.StartDisabled {
+		a.Enabled = false
+		en = 0
+	} else {
+		a.Enabled = true
+	}
 	_, err := s.db.Exec(`INSERT INTO agents(id, agent_key, display_name, model, llm_provider, instructions, orchestration_mode, created_at, tenant_id, enabled, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 		a.ID, a.AgentKey, a.DisplayName, a.Model, a.LLMProvider, a.Instructions, a.OrchestrationMode, formatTime(a.CreatedAt), a.TenantID, en, formatTime(a.UpdatedAt))
 	if err != nil {
@@ -825,6 +1103,9 @@ func (s *SQLiteStore) DeleteSession(id string) error {
 	if _, err := tx.Exec(`DELETE FROM memories WHERE session_id=?`, id); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM cron_jobs WHERE session_id=?`, id); err != nil {
+		return err
+	}
 	if s.fts {
 		if _, err := tx.Exec(`DELETE FROM memory_fts WHERE session_id=?`, id); err != nil {
 			return err
@@ -962,6 +1243,9 @@ func (s *SQLiteStore) CreateConnector(c ConnectorRecord) (*ConnectorRecord, erro
 	if c.Transport == "" {
 		c.Transport = "http"
 	}
+	if c.TenantID == "" {
+		c.TenantID = DefaultTenant
+	}
 	c.CreatedAt = time.Now().UTC()
 	en := 0
 	if c.Enabled {
@@ -971,9 +1255,9 @@ func (s *SQLiteStore) CreateConnector(c ConnectorRecord) (*ConnectorRecord, erro
 	if len(c.ManifestJSON) > 0 {
 		man = string(c.ManifestJSON)
 	}
-	_, err := s.db.Exec(`INSERT INTO connectors(name, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		c.Name, c.Transport, c.Endpoint, c.CredentialRef, c.SchemaVersion, en, c.ManifestURL, man, c.TimeoutMS, c.Retries, formatTime(c.CreatedAt))
+	_, err := s.db.Exec(`INSERT INTO connectors(name, tenant_id, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.Name, c.TenantID, c.Transport, c.Endpoint, c.CredentialRef, c.SchemaVersion, en, c.ManifestURL, man, c.TimeoutMS, c.Retries, formatTime(c.CreatedAt))
 	if err != nil {
 		return nil, ErrExists
 	}
@@ -982,7 +1266,30 @@ func (s *SQLiteStore) CreateConnector(c ConnectorRecord) (*ConnectorRecord, erro
 }
 
 func (s *SQLiteStore) ListConnectors() []*ConnectorRecord {
-	rows, err := s.db.Query(`SELECT name, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors ORDER BY created_at`)
+	rows, err := s.db.Query(`SELECT name, tenant_id, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors ORDER BY created_at`)
+	if err != nil {
+		return []*ConnectorRecord{}
+	}
+	defer rows.Close()
+	var out []*ConnectorRecord
+	for rows.Next() {
+		c, err := scanConnector(rows)
+		if err != nil {
+			continue
+		}
+		out = append(out, c)
+	}
+	if out == nil {
+		out = []*ConnectorRecord{}
+	}
+	return out
+}
+
+func (s *SQLiteStore) ListConnectorsForTenant(tenant string) []*ConnectorRecord {
+	if tenant == "" {
+		tenant = DefaultTenant
+	}
+	rows, err := s.db.Query(`SELECT name, tenant_id, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors WHERE tenant_id=? ORDER BY created_at`, tenant)
 	if err != nil {
 		return []*ConnectorRecord{}
 	}
@@ -1002,7 +1309,7 @@ func (s *SQLiteStore) ListConnectors() []*ConnectorRecord {
 }
 
 func (s *SQLiteStore) GetConnector(name string) (*ConnectorRecord, error) {
-	row := s.db.QueryRow(`SELECT name, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors WHERE name=?`, name)
+	row := s.db.QueryRow(`SELECT name, tenant_id, transport, endpoint, credential_ref, schema_version, enabled, manifest_url, manifest_json, timeout_ms, retries, created_at FROM connectors WHERE name=?`, name)
 	c, err := scanConnector(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -1150,6 +1457,30 @@ func (s *SQLiteStore) LinkAgentConnector(agentID, connectorName string) error {
 	return err
 }
 
+func (s *SQLiteStore) DeleteConnector(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return errors.New("name is required")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM agent_connectors WHERE connector_name=?`, name); err != nil {
+		return err
+	}
+	res, err := tx.Exec(`DELETE FROM connectors WHERE name=?`, name)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return tx.Commit()
+}
+
 func (s *SQLiteStore) ListAgentConnectors(agentID string) ([]string, error) {
 	var cnt int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM agents WHERE id=?`, agentID).Scan(&cnt); err != nil {
@@ -1186,7 +1517,7 @@ func scanConnector(sc scanner) (*ConnectorRecord, error) {
 	var ts string
 	var enabled int
 	var man string
-	err := sc.Scan(&c.Name, &c.Transport, &c.Endpoint, &c.CredentialRef, &c.SchemaVersion, &enabled, &c.ManifestURL, &man, &c.TimeoutMS, &c.Retries, &ts)
+	err := sc.Scan(&c.Name, &c.TenantID, &c.Transport, &c.Endpoint, &c.CredentialRef, &c.SchemaVersion, &enabled, &c.ManifestURL, &man, &c.TimeoutMS, &c.Retries, &ts)
 	if err != nil {
 		return nil, err
 	}
@@ -1417,6 +1748,9 @@ func (s *SQLiteStore) SearchMemory(q string) ([]SearchHit, error) {
 			return hits, nil
 		}
 	}
+	if s.bodyTSV {
+		return s.searchMemoryTSV(q)
+	}
 	return s.searchInstr(q)
 }
 
@@ -1507,6 +1841,43 @@ func (s *SQLiteStore) finishMemoryCustomerKey() error {
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		log.Printf("goso store: backfilled customer_key on %d channel memory notes", n)
+	}
+	n, err := s.backfillInstanceCustomerKeys()
+	if err != nil {
+		return fmt.Errorf("memories.customer_key instance backfill: %w", err)
+	}
+	if n > 0 {
+		log.Printf("goso store: backfilled customer_key on %d tenant channel memory notes", n)
+	}
+	return nil
+}
+
+// migrateKGCustomerKey adds customer_key on upgraded SQLite databases.
+// Fresh databases already have the column from CREATE TABLE. The index is
+// created here because SQLite has no CONCURRENTLY. Postgres adds the column
+// in migratePostgres and leaves the index for the documented CONCURRENTLY
+// step. No existing row is updated or deleted; the default is ”.
+func (s *SQLiteStore) migrateKGCustomerKey() error {
+	if s.pg {
+		return fmt.Errorf("postgres kg customer index is not created at startup")
+	}
+	for _, table := range []string{"kg_entities", "kg_relations"} {
+		has, err := s.hasColumn(table, "customer_key")
+		if err != nil {
+			return fmt.Errorf("%s.customer_key check: %w", table, err)
+		}
+		if has {
+			continue
+		}
+		if _, err := s.db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN customer_key TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("%s.customer_key add: %w", table, err)
+		}
+	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_kg_entities_customer ON kg_entities(tenant_id, agent_id, customer_key)`); err != nil {
+		return fmt.Errorf("idx_kg_entities_customer: %w", err)
+	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_kg_relations_customer ON kg_relations(tenant_id, customer_key)`); err != nil {
+		return fmt.Errorf("idx_kg_relations_customer: %w", err)
 	}
 	return nil
 }

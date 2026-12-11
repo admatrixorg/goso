@@ -15,6 +15,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/billing"
 	"github.com/mqglobal/goso/gateway/internal/cron"
 	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/runservice"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
@@ -24,13 +25,67 @@ func registerCronRoutes(mux *http.ServeMux, opt Options) {
 	aliasAPI(mux, "POST /api/cron", handleCreateCron(opt.Store))
 	aliasAPI(mux, "PATCH /api/cron/{id}", handlePatchCron(opt.Store))
 	aliasAPI(mux, "DELETE /api/cron/{id}", handleDeleteCron(opt.Store))
+	aliasAPI(mux, "POST /api/cron/{id}/run", handleRunCron(opt.Store, FireSessionChat(opt.Runtime, opt.Store, opt.Provider, opt.Meter)))
+}
+
+// handleRunCron fires one job of the caller's tenant now, even when it is
+// disabled or not due. By default it answers 202 at once and the job runs
+// in the background; ?wait=1 waits and reports the outcome. A job already
+// running is refused with 409.
+func handleRunCron(st store.StoreIface, fire cron.FireFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if st == nil {
+			writeErr(w, http.StatusInternalServerError, "store required")
+			return
+		}
+		id := strings.TrimSpace(r.PathValue("id"))
+		if id == "" {
+			writeErr(w, http.StatusBadRequest, "id is required")
+			return
+		}
+		job, err := cronJobVisible(st, id, requestTenant(r))
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeErr(w, http.StatusNotFound, "job not found")
+				return
+			}
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if v := r.URL.Query().Get("wait"); v == "1" || v == "true" {
+			err := cron.RunJob(r.Context(), st, job, fire)
+			if errors.Is(err, cron.ErrRunning) {
+				writeErr(w, http.StatusConflict, err.Error())
+				return
+			}
+			out := map[string]any{"ok": err == nil, "ran": true, "id": job.ID}
+			if err != nil {
+				// The error can carry provider details; only say that it failed.
+				out["error"] = "job run failed"
+			}
+			if fresh, gerr := st.GetCronJob(job.ID); gerr == nil && fresh != nil {
+				out["job"] = publicCron(fresh)
+			}
+			writeJSON(w, http.StatusOK, out)
+			return
+		}
+		if err := cron.StartJob(st, job, fire); err != nil {
+			if errors.Is(err, cron.ErrRunning) {
+				writeErr(w, http.StatusConflict, err.Error())
+				return
+			}
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "ran": true, "id": job.ID})
+	}
 }
 
 func handleListCron(st store.StoreIface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		list := []*store.CronJob{}
 		if st != nil {
-			if got := st.ListCronJobs(); got != nil {
+			if got := st.ListCronJobsTenant(requestTenant(r)); got != nil {
 				list = got
 			}
 		}
@@ -48,6 +103,7 @@ func handleCreateCron(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusInternalServerError, "store required")
 			return
 		}
+		// tenant_id is not a field. encoding/json drops it. The session row is the source.
 		var body struct {
 			Spec      string `json:"spec"`
 			SessionID string `json:"session_id"`
@@ -58,8 +114,20 @@ func handleCreateCron(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "invalid json")
 			return
 		}
+		if strings.TrimSpace(body.SessionID) == "" {
+			writeErr(w, http.StatusBadRequest, "session_id is required")
+			return
+		}
 		if _, err := cron.ParseSpec(body.Spec); err != nil {
 			writeErr(w, http.StatusBadRequest, "invalid spec")
+			return
+		}
+		if _, err := sessionVisible(st, body.SessionID, requestTenant(r)); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeErr(w, http.StatusNotFound, "session not found")
+				return
+			}
+			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		enabled := true
@@ -74,7 +142,7 @@ func handleCreateCron(st store.StoreIface) http.HandlerFunc {
 		})
 		if err != nil {
 			if errors.Is(err, store.ErrCronCap) {
-				writeErr(w, http.StatusBadRequest, "cron cap: max 20 jobs")
+				writeErr(w, http.StatusBadRequest, "cron cap: max 20 jobs per tenant")
 				return
 			}
 			if strings.Contains(err.Error(), "session not found") {
@@ -110,6 +178,14 @@ func handlePatchCron(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "enabled is required")
 			return
 		}
+		if _, err := cronJobVisible(st, id, requestTenant(r)); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeErr(w, http.StatusNotFound, "not found")
+				return
+			}
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		if err := st.SetCronEnabled(id, *body.Enabled); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeErr(w, http.StatusNotFound, "not found")
@@ -138,6 +214,14 @@ func handleDeleteCron(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "id is required")
 			return
 		}
+		if _, err := cronJobVisible(st, id, requestTenant(r)); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeErr(w, http.StatusNotFound, "not found")
+				return
+			}
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		if err := st.DeleteCronJob(id); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeErr(w, http.StatusNotFound, "not found")
@@ -156,6 +240,7 @@ func publicCron(j *store.CronJob) map[string]any {
 	}
 	out := map[string]any{
 		"id":         j.ID,
+		"tenant_id":  store.NormalizeTenant(j.TenantID),
 		"spec":       j.Spec,
 		"session_id": j.SessionID,
 		"message":    j.Message,
@@ -168,6 +253,22 @@ func publicCron(j *store.CronJob) map[string]any {
 		out["last_error"] = redactConnectorError(errMsg, "")
 	}
 	return out
+}
+
+// cronJobVisible is the PATCH/DELETE gate. The job tenant and the session
+// tenant must both match the request. A cross-tenant id is ErrNotFound (404).
+func cronJobVisible(st store.StoreIface, id, tid string) (*store.CronJob, error) {
+	job, err := st.GetCronJob(id)
+	if err != nil {
+		return nil, err
+	}
+	if job == nil || !store.SameTenant(job.TenantID, tid) {
+		return nil, store.ErrNotFound
+	}
+	if _, err := sessionVisible(st, job.SessionID, tid); err != nil {
+		return nil, store.ErrNotFound
+	}
+	return job, nil
 }
 
 // FireSessionChat is the POST /api/chat equivalent used by the in-process ticker.
@@ -194,6 +295,29 @@ func FireSessionChat(rt *agent.Runtime, st store.StoreIface, provider llm.Provid
 			if billing.Exceeded(today, billing.DayLimit()) {
 				return nil
 			}
+		}
+		if svc := runservice.Default(); svc != nil {
+			res, err := svc.Execute(ctx, runservice.RunRequest{
+				TenantID: sess.TenantID, AgentID: sess.AgentID, SessionID: sessionID, Channel: "cron",
+				Message: message,
+			})
+			if err != nil {
+				return err
+			}
+			out := (*agent.ChatResult)(nil)
+			if res != nil {
+				out = res.Chat
+			}
+			name := "echo"
+			if provider != nil {
+				name = provider.Name()
+			}
+			reply := ""
+			if out != nil {
+				reply = out.Reply
+			}
+			recordUsage(meter, sess.AgentID, name, llm.EstimateUsage([]llm.Message{{Role: "user", Content: message}}, reply))
+			return nil
 		}
 		if rt != nil {
 			out, err := rt.Chat(ctx, sessionID, message)

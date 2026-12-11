@@ -1,0 +1,52 @@
+# .github/workflows/verify.yml — CI chạy trên VPS 2 (SPEC 191 follow-up).
+#
+# Vì sao: branch protection của main yêu cầu check tên "verify" từ app GitHub
+# Actions (app id 15368). CircleCI chỉ đăng commit status, không tạo check run,
+# nên PR luôn BLOCKED dù CircleCI xanh. Workflow này tạo đúng check đó.
+#
+# Chạy trên runner tự host tên "goso-vps2" (labels: self-hosted, vps2, goso),
+# dùng Postgres CI riêng (container ciemu-pg, network ciemu-net) nên không đụng
+# Postgres production goso-full-pg. GOFLAGS=-buildvcs=false vì container chạy root
+# trên repo thuộc devadmatrix, git từ chối "dubious ownership" khi stamp VCS.
+name: verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify
+    runs-on: [self-hosted, vps2]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Mỗi run một database riêng: hai lượt test chung một DB sẽ drop schema
+      # của nhau và fail trong internal/store (đã gặp 07/12).
+      - name: create CI database
+        run: |
+          DB="goso_ci_${GITHUB_RUN_ID}"
+          docker exec ciemu-pg psql -U goso -d postgres -v ON_ERROR_STOP=1 \
+            -c "DROP DATABASE IF EXISTS $DB" -c "CREATE DATABASE $DB"
+          echo "GOSO_CI_DB=$DB" >> "$GITHUB_ENV"
+
+      - name: go build, vet, test (Postgres CI)
+        run: |
+          docker run --rm --network ciemu-net \
+            -e GOSO_TEST_POSTGRES_DSN="postgres://goso:goso@ciemu-pg:5432/$GOSO_CI_DB?sslmode=disable" \
+            -e GOFLAGS=-buildvcs=false -e HOME=/tmp \
+            -v "$PWD":/src -v goso-gomod:/go/pkg/mod -w /src \
+            golang:1.26-bookworm sh -c 'go build ./... && go vet ./... && go test ./... -count=1 -p 1'
+
+      - name: drop CI database
+        if: always()
+        run: docker exec ciemu-pg psql -U goso -d postgres -c "DROP DATABASE IF EXISTS goso_ci_${GITHUB_RUN_ID}" || true
+
+      - name: shell scripts
+        run: sh scripts/tests/run.sh

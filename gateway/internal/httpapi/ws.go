@@ -11,7 +11,10 @@ import (
 	"sync/atomic"
 
 	"github.com/gorilla/websocket"
+	"github.com/mqglobal/goso/gateway/internal/agent"
+	"github.com/mqglobal/goso/gateway/internal/auth"
 	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/runhub"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/store"
 	"github.com/mqglobal/goso/gateway/internal/tenant"
@@ -55,7 +58,7 @@ var wsMounted atomic.Bool
 // WSMounted reports GET /ws is registered on the mux.
 func WSMounted() bool { return wsMounted.Load() }
 
-func RegisterWS(mux *http.ServeMux, st store.StoreIface, provider llm.Provider) {
+func RegisterWS(mux *http.ServeMux, st store.StoreIface, provider llm.Provider, rt *agent.Runtime, hub *runhub.Hub) {
 	wsMounted.Store(true)
 	mux.HandleFunc("GET /ws", func(w http.ResponseWriter, r *http.Request) {
 		up := wsUpgrader()
@@ -63,24 +66,46 @@ func RegisterWS(mux *http.ServeMux, st store.StoreIface, provider llm.Provider) 
 		if err != nil {
 			return
 		}
-		defer conn.Close()
-		conn.SetReadLimit(security.MaxWSRead)
+		cw := newWSWriter(conn)
+		defer cw.close()
+		cw.setReadLimit(security.MaxWSRead)
 		if provider == nil {
 			provider = llm.Echo{}
 		}
+		goclawOK := false
+		state := &wsConnState{}
+		ctx := withWSState(r.Context(), state)
 		for {
-			_, msg, err := conn.ReadMessage()
+			_, msg, err := cw.readMessage()
 			if err != nil {
 				return
 			}
+			var probe struct {
+				Type string `json:"type"`
+				Op   string `json:"op"`
+			}
+			if err := json.Unmarshal(msg, &probe); err != nil {
+				_ = cw.json(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"invalid json"}`)})
+				continue
+			}
+			if probe.Type == "req" {
+				var now bool
+				var err error
+				now, err = handleGoClawReq(ctx, conn, cw, st, provider, rt, hub, msg, goclawOK, state)
+				if err != nil {
+					return
+				}
+				goclawOK = now
+				continue
+			}
 			var frame wsFrame
 			if err := json.Unmarshal(msg, &frame); err != nil {
-				_ = conn.WriteJSON(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"invalid json"}`)})
+				_ = cw.json(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"invalid json"}`)})
 				continue
 			}
 			switch strings.ToLower(strings.TrimSpace(frame.Op)) {
 			case "ping":
-				if err := conn.WriteJSON(wsFrame{Op: "pong", Payload: frame.Payload}); err != nil {
+				if err := cw.json(wsFrame{Op: "pong", Payload: frame.Payload}); err != nil {
 					return
 				}
 			case "chat":
@@ -90,12 +115,12 @@ func RegisterWS(mux *http.ServeMux, st store.StoreIface, provider llm.Provider) 
 				}
 				in.Message = strings.TrimSpace(in.Message)
 				if in.Message == "" {
-					_ = conn.WriteJSON(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"message is required"}`)})
+					_ = cw.json(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"message is required"}`)})
 					continue
 				}
 				tid := requestTenant(r)
 				if !tenant.DefaultRegistry().Writable(tid) {
-					_ = conn.WriteJSON(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"tenant deactivated"}`)})
+					_ = cw.json(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"tenant deactivated"}`)})
 					continue
 				}
 				reply, sessID, chatErr := runWebhookChat(r.Context(), st, provider, in.SessionID, in.Message, "", tid)
@@ -105,17 +130,17 @@ func RegisterWS(mux *http.ServeMux, st store.StoreIface, provider llm.Provider) 
 						msg = "provider not found"
 					}
 					payload, _ := json.Marshal(map[string]string{"error": msg})
-					if err := conn.WriteJSON(wsFrame{Op: "error", Payload: payload}); err != nil {
+					if err := cw.json(wsFrame{Op: "error", Payload: payload}); err != nil {
 						return
 					}
 					continue
 				}
 				out, _ := json.Marshal(map[string]any{"session_id": sessID, "reply": reply})
-				if err := conn.WriteJSON(wsFrame{Op: "chat", Payload: out}); err != nil {
+				if err := cw.json(wsFrame{Op: "chat", Payload: out}); err != nil {
 					return
 				}
 			default:
-				if err := conn.WriteJSON(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"unknown op"}`)}); err != nil {
+				if err := cw.json(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"unknown op"}`)}); err != nil {
 					return
 				}
 			}
@@ -124,3 +149,8 @@ func RegisterWS(mux *http.ServeMux, st store.StoreIface, provider llm.Provider) 
 }
 
 func jsonRaw(s string) json.RawMessage { return json.RawMessage(s) }
+
+// wsConnState is per-connection state. Identity is set by connect.
+type wsConnState struct {
+	Identity *auth.Identity
+}

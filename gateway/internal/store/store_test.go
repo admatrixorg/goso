@@ -187,7 +187,7 @@ func TestStore_MemoryAndSearch(t *testing.T) {
 
 func TestStore_VaultWikilinksAndSearch(t *testing.T) {
 	s := New()
-	a, err := s.PutVaultDoc(VaultDoc{Title: "Alpha", Path: "alpha.md", SHA256: "aa", Body: "see [[Beta]] needle"})
+	a, err := s.PutVaultDoc(VaultDoc{Title: "Alpha", Path: "alpha.md", SHA256: "aa", Body: "see [[Beta]] needle", OwnerExplicit: true})
 	if err != nil || a.ID == "" {
 		t.Fatalf("put alpha: %v %#v", err, a)
 	}
@@ -198,7 +198,7 @@ func TestStore_VaultWikilinksAndSearch(t *testing.T) {
 	if err != nil || len(ob) != 1 || ob[0].ToID != "" || ob[0].Raw != "[[Beta]]" {
 		t.Fatalf("unresolved %v %#v %#v", err, ob, ib)
 	}
-	b, err := s.PutVaultDoc(VaultDoc{Title: "Beta", Path: "beta.md", SHA256: "bb", Body: "see [[Alpha]]"})
+	b, err := s.PutVaultDoc(VaultDoc{Title: "Beta", Path: "beta.md", SHA256: "bb", Body: "see [[Alpha]]", OwnerExplicit: true})
 	if err != nil {
 		t.Fatalf("put beta: %v", err)
 	}
@@ -217,11 +217,11 @@ func TestStore_VaultWikilinksAndSearch(t *testing.T) {
 	if err != nil || len(obB) != 1 || obB[0].ToID != a.ID || len(ibB) != 1 {
 		t.Fatalf("beta edges %v %#v %#v", err, obB, ibB)
 	}
-	hits, err := s.SearchVault("needle")
+	hits, err := s.SearchVault(DefaultTenant, "needle")
 	if err != nil || len(hits) != 1 || hits[0].ID != a.ID {
 		t.Fatalf("search %v %#v", err, hits)
 	}
-	empty, err := s.SearchVault("no-such-token")
+	empty, err := s.SearchVault(DefaultTenant, "no-such-token")
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("empty %v %#v", err, empty)
 	}
@@ -266,6 +266,44 @@ func TestStore_ConnectorAndLink(t *testing.T) {
 	upd, err := s.UpdateConnector("zalocrm", &on, &ep, nil)
 	if err != nil || !upd.Enabled || upd.Endpoint != ep {
 		t.Fatalf("update %v %+v", err, upd)
+	}
+}
+
+func TestStore_ConnectorTenant(t *testing.T) {
+	s := New()
+	c, err := s.CreateConnector(ConnectorRecord{Name: "no-tenant"})
+	if err != nil {
+		t.Fatalf("CreateConnector: %v", err)
+	}
+	if c.TenantID != DefaultTenant {
+		t.Fatalf("returned tenant %q", c.TenantID)
+	}
+	got, err := s.GetConnector("no-tenant")
+	if err != nil || got.TenantID != DefaultTenant {
+		t.Fatalf("GetConnector %v %+v", err, got)
+	}
+	for _, rec := range []ConnectorRecord{{Name: "c-a", TenantID: "a"}, {Name: "c-b", TenantID: "b"}} {
+		if _, err := s.CreateConnector(rec); err != nil {
+			t.Fatalf("CreateConnector %s: %v", rec.Name, err)
+		}
+	}
+	a := s.ListConnectorsForTenant("a")
+	if len(a) != 1 || a[0].Name != "c-a" {
+		t.Fatalf("tenant a: %+v", a)
+	}
+	all := s.ListConnectors()
+	if len(all) != 3 {
+		t.Fatalf("all connectors: %d", len(all))
+	}
+	seen := map[string]bool{}
+	for _, rec := range all {
+		seen[rec.Name] = true
+	}
+	if !seen["c-a"] || !seen["c-b"] {
+		t.Fatalf("all connectors missing c-a/c-b: %+v", seen)
+	}
+	if def := s.ListConnectorsForTenant(""); len(def) != 1 || def[0].Name != "no-tenant" {
+		t.Fatalf("default tenant: %+v", def)
 	}
 }
 

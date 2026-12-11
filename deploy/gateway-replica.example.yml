@@ -1,0 +1,40 @@
+# gateway-replica.example.yml — second gateway replica for a soak or a rolling
+# deploy (SPEC 190 T11). Copy to the deploy host, set the image tag and the
+# project network name, then merge it with the base compose file:
+#
+#   docker compose -f compose.yml -f gateway-replica.yml up -d --no-build gateway-b
+#
+# The replica publishes no host port: traffic still goes to the primary until a
+# load balancer is added. It shares the same volumes and Postgres, so the
+# advisory leases (SPEC 187 T9.1) decide which replica owns each background
+# loop; the other one logs "another replica owns this loop; skipping".
+#
+# For a replica that should also serve HTTP behind a load balancer, mirror
+# every environment key the primary has (the base compose environment block),
+# otherwise it falls back to provider echo and a low rate limit.
+services:
+  gateway-b:
+    # Replica có thể chạy tag khác primary (ví dụ bản có browser). Bắt buộc khai báo
+    # để compose không tự ép replica dùng tag của primary và báo lệch.
+    image: ${GOSO_GATEWAY_B_IMAGE:?set the gateway-b image tag}
+    container_name: goso-full-gateway-b
+    restart: unless-stopped
+    volumes: [data:/data, backup:/backup, vault:/vault, skills:/skills, workspace:/workspace]
+    env_file: [.env]
+    environment:
+      GOSO_MULTI_TENANT: "1"
+      GOSO_PORT: "8080"
+      GOSO_HOST: 0.0.0.0
+      GOSO_DATABASE_URL: postgres://goso:goso@goso-full-pg:5432/goso?sslmode=disable
+      GOSO_ENV: production
+      GOSO_LOG_LEVEL: info
+      GOSO_WS_ORIGINS: http://127.0.0.1:3010,http://localhost:3010
+      GOSO_SSRF: "1"
+      GOSO_SSRF_ALLOW_HOSTS: 9router,9router:20128,omni-9router
+      GOSO_BACKUP_DIR: /backup
+    networks: [default]
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+networks:
+  default:
+    external: true
+    name: ${GOSO_PROJECT_NETWORK:-goso-full_default}

@@ -4,9 +4,12 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/mqglobal/goso/gateway/internal/contextfile"
+	"github.com/mqglobal/goso/gateway/internal/guardrail"
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/observe"
 	"github.com/mqglobal/goso/gateway/internal/security"
@@ -15,7 +18,7 @@ import (
 )
 
 const (
-	MaxIterations      = 20
+	MaxIterations      = 30
 	MaxIterationsReply = "max_iterations"
 )
 
@@ -68,6 +71,14 @@ type State struct {
 	// memory is scoped to CustomerKey; web/API sessions recall agent-wide.
 	Channel     bool
 	CustomerKey string
+	// ContextUserKey selects user-scoped context files for this turn.
+	// Empty means agent files only. Ignored unless GOSO_CONTEXT_FILES is on.
+	ContextUserKey string
+	// ContextFiles is labeled context-file text for the system message.
+	// Empty when the flag is off, the mode is none, or the owner has no files.
+	ContextFiles string
+	// Usage sums the token usage of every model call in this turn.
+	Usage llm.Usage
 }
 
 // Result is returned to Runtime.Chat.
@@ -76,6 +87,8 @@ type Result struct {
 	SessionID string
 	Trace     []ToolTrace
 	Spans     []observe.Span
+	// Usage sums the token usage of every model call in this turn.
+	Usage llm.Usage
 }
 
 // Runner is the 8-stage chat pipeline.
@@ -154,6 +167,12 @@ func (r *Runner) Run(ctx context.Context, sessionID, userText string, mode Mode)
 	if err != nil {
 		return nil, err
 	}
+	if contextfile.Enabled() {
+		st.ContextUserKey = contextfile.UserFrom(ctx)
+	}
+	if err := r.loadContextFiles(st); err != nil {
+		return nil, err
+	}
 	if st.AgentID != "" {
 		agentSpan.SetAttr("agent_id", st.AgentID)
 		ctx = observe.WithAgent(ctx, st.AgentID)
@@ -165,17 +184,18 @@ func (r *Runner) Run(ctx context.Context, sessionID, userText string, mode Mode)
 	st.ForceSummarize = r.ForceSummarize
 	st.Provider = r.LLM
 	if isFirstUserTurn(r.Store, sessionID) {
-		r.Hooks.Fire(ctx, Event{Name: SessionStart, SessionID: st.SessionID, AgentID: st.AgentID})
+		r.Hooks.Fire(ctx, Event{Name: SessionStart, TenantID: st.TenantID, SessionID: st.SessionID, AgentID: st.AgentID})
 	}
 
 	if _, err := r.addTurnMessage(store.Message{SessionID: sessionID, Role: "user", Content: userText}); err != nil {
 		return nil, err
 	}
-	r.Hooks.Fire(ctx, Event{Name: UserPromptSubmit, SessionID: st.SessionID, AgentID: st.AgentID})
+	r.Hooks.Fire(ctx, Event{Name: UserPromptSubmit, TenantID: st.TenantID, SessionID: st.SessionID, AgentID: st.AgentID})
 
 	if err := r.loadHistory(st); err != nil {
 		return nil, err
 	}
+	st.Messages = AttachTurnImages(ctx, r.LLM, st.Messages)
 	st.RecallNote, _ = r.recall(st, userText)
 	r.attachPrompt(st)
 	if r.Tools != nil {
@@ -191,6 +211,7 @@ func (r *Runner) Run(ctx context.Context, sessionID, userText string, mode Mode)
 		if err != nil {
 			return nil, err
 		}
+		st.Usage = addUsage(st.Usage, reply.Usage)
 		st.Reply = reply.Text
 		if len(reply.ToolCalls) == 0 {
 			_, _ = r.addTurnMessage(store.Message{SessionID: sessionID, Role: "assistant", Content: reply.Text})
@@ -228,13 +249,10 @@ func (r *Runner) Run(ctx context.Context, sessionID, userText string, mode Mode)
 
 	r.memory(ctx, st)
 	r.summarize(ctx, st)
-	if !st.Channel {
-		// KG entities are tenant-wide with no customer scope; never derive them
-		// from a customer's channel thread.
-		extractKG(r.Store, st.SessionID, st.Reply)
-	}
-	r.Hooks.Fire(ctx, Event{Name: Stop, SessionID: st.SessionID, AgentID: st.AgentID})
-	res = &Result{Reply: st.Reply, SessionID: sessionID, Trace: st.Traces}
+	// Channel writes stamp customer_key from the session. Web writes stay shared.
+	extractKG(r.Store, st.SessionID, st.Reply)
+	r.Hooks.Fire(ctx, Event{Name: Stop, TenantID: st.TenantID, SessionID: st.SessionID, AgentID: st.AgentID})
+	res = &Result{Reply: st.Reply, SessionID: sessionID, Trace: st.Traces, Usage: st.Usage}
 	return res, nil
 }
 
@@ -267,6 +285,26 @@ func (r *Runner) loadHistory(st *State) error {
 	return nil
 }
 
+// loadContextFiles reads agent and user context files into st.ContextFiles.
+// The flag default is off: this returns before any store call, so chat matches
+// today. A store error is returned (not dropped) so the turn does not answer
+// without the files that were supposed to be there.
+func (r *Runner) loadContextFiles(st *State) error {
+	if r == nil || st == nil || st.Mode == ModeNone || !contextfile.Enabled() {
+		return nil
+	}
+	text, err := contextfile.Prompt(r.Store, st.TenantID, st.AgentID, st.ContextUserKey)
+	if err != nil {
+		contextfile.LogFailure("prompt", err)
+		if errors.Is(err, store.ErrContextOwnerCap) {
+			return err
+		}
+		return contextfile.ErrUnavailable
+	}
+	st.ContextFiles = text
+	return nil
+}
+
 func (r *Runner) attachPrompt(st *State) {
 	sys := SystemPrompt(st.Mode, st.DisplayName)
 	if note := strings.TrimSpace(st.TeamNote); note != "" {
@@ -286,11 +324,11 @@ func (r *Runner) attachPrompt(st *State) {
 	// some OpenAI-compatible routers drop every system message after the
 	// first (9router/gcli, measured 01/11/2026), which silently discarded the
 	// SPEC 132 recall note. Order: agent prompt, prior-session memory,
-	// bootstrap files, then the same-session summary that loadHistory put in
-	// front of the history.
+	// bootstrap files, context files (only when GOSO_CONTEXT_FILES is on),
+	// then the same-session summary that loadHistory put in front of the history.
 	parts := []string{sys}
 	if st.Mode != ModeNone {
-		parts = append(parts, strings.TrimSpace(st.RecallNote), strings.TrimSpace(BootstrapText()))
+		parts = append(parts, strings.TrimSpace(st.RecallNote), strings.TrimSpace(BootstrapText()), strings.TrimSpace(st.ContextFiles))
 	}
 	rest := st.Messages
 	for len(rest) > 0 && rest[0].Role == "system" {
@@ -303,10 +341,25 @@ func (r *Runner) attachPrompt(st *State) {
 			kept = append(kept, p)
 		}
 	}
-	if len(kept) == 0 {
+	sysText := strings.Join(kept, "\n\n")
+	if st.Channel {
+		// A customer channel thread always ends its system message with the
+		// no-invention rule, for every agent and prompt mode (as ChannelSystem).
+		sysText = guardrail.Append(sysText)
+	}
+	if sysText == "" {
 		return
 	}
-	st.Messages = append([]llm.Message{{Role: "system", Content: strings.Join(kept, "\n\n")}}, rest...)
+	st.Messages = append([]llm.Message{{Role: "system", Content: sysText}}, rest...)
+}
+
+func addUsage(a, b llm.Usage) llm.Usage {
+	return llm.Usage{
+		PromptTokens:     a.PromptTokens + b.PromptTokens,
+		CompletionTokens: a.CompletionTokens + b.CompletionTokens,
+		CacheReadTokens:  a.CacheReadTokens + b.CacheReadTokens,
+		Estimated:        a.Estimated || b.Estimated,
+	}
 }
 
 func (r *Runner) think(ctx context.Context, st *State) (reply llm.Reply, err error) {
@@ -347,6 +400,9 @@ func (r *Runner) thinkStream(ctx context.Context, st *State) (llm.Reply, error) 
 }
 
 func (r *Runner) actObserve(ctx context.Context, st *State, iter int, reply llm.Reply) (pending bool, err error) {
+	if allParallelSafe(reply.ToolCalls) {
+		return r.actObserveParallel(ctx, st, iter, reply)
+	}
 	for i := range reply.ToolCalls {
 		if reply.ToolCalls[i].ID == "" {
 			reply.ToolCalls[i].ID = fmt.Sprintf("call_%d_%d", iter, i)
@@ -362,17 +418,29 @@ func (r *Runner) actObserve(ctx context.Context, st *State, iter int, reply llm.
 	for _, call := range reply.ToolCalls {
 		conn, tool := ResolveCall(call)
 		args := cloneArgs(call.Arguments)
-		r.Hooks.Fire(ctx, Event{
+		gate := r.Hooks.Gate(ctx, Event{
 			Name:      PreToolUse,
+			TenantID:  st.TenantID,
 			SessionID: st.SessionID,
 			AgentID:   st.AgentID,
 			Tool:      tool,
 			Connector: conn,
 			Arguments: args,
 		})
+		emitToolEvent(ctx, ToolEvent{
+			Phase: ToolEventCall, ID: call.ID, Name: tool, Connector: conn, Arguments: args,
+		})
 		_, toolSpan := observe.StartSpan(ctx, observe.KindTool, call.Name)
 		var out CallOutcome
-		if !isAdvertised(call, st.Tools) {
+		if gate.Block {
+			msg := strings.TrimSpace(gate.Message)
+			if msg == "" {
+				msg = "tool call blocked by hook"
+			}
+			out.Trace = ToolTrace{Connector: conn, Tool: tool, Status: "error", Error: "blocked by hook: " + msg}
+			out.Content = out.Trace.Error
+			err = nil
+		} else if !isAdvertised(call, st.Tools) {
 			out.Trace = ToolTrace{Connector: conn, Tool: tool, Status: "error", Error: "tool not advertised"}
 			out.Content = out.Trace.Error
 			err = nil
@@ -398,6 +466,10 @@ func (r *Runner) actObserve(ctx context.Context, st *State, iter int, reply llm.
 		if err != nil && content == "" {
 			content = err.Error()
 		}
+		emitToolEvent(ctx, ToolEvent{
+			Phase: ToolEventResult, ID: call.ID, Name: tool, Connector: conn,
+			Result: content, IsError: out.Trace.Status == "error" || out.Trace.Error != "",
+		})
 		st.Traces = append(st.Traces, out.Trace)
 		_, _ = r.Store.AddMessage(store.Message{
 			SessionID: st.SessionID,
@@ -411,6 +483,7 @@ func (r *Runner) actObserve(ctx context.Context, st *State, iter int, reply llm.
 		})
 		r.Hooks.Fire(ctx, Event{
 			Name:      PostToolUse,
+			TenantID:  st.TenantID,
 			SessionID: st.SessionID,
 			AgentID:   st.AgentID,
 			Tool:      tool,

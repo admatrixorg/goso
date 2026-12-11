@@ -45,4 +45,13 @@
 
 | **Hardening** | Cứng hóa: secret scan, semgrep, E2E, runbook | SPEC 013 |
 
-*33+ thuật ngữ, mở rộng khi SPEC mới bổ sung.*
+| **Run** | Một lượt thực thi của Agent cho một input, có `run_id`, trạng thái (`queued/running/completed/failed/cancelled`), usage và timeline | SPEC 187 |
+| **Run registry** | Nguồn sự thật trạng thái Run: bảng `runs` + timeline/trace/span; mọi entrypoint đọc/ghi qua đây | SPEC 187 |
+| **RunService** | Seam thực thi duy nhất: mọi entrypoint gọi `Execute(RunRequest)` thay vì tự gọi LLM/pipeline | SPEC 187 |
+| **Lane** | Worker pool có giới hạn concurrency cho một loại việc (`main/subagent/team/cron`) | SPEC 187 |
+| **Work engine** | Tập RunService + scheduler + run registry + telemetry + background worker biến chat thành công việc có đo lường | SPEC 187 |
+| **Consolidation** | Worker nền biến session hoàn tất thành episodic/semantic/KG/dreaming, không nằm trên đường tới hạn | SPEC 187 |
+| **Usage snapshot** | Tổng hợp usage theo giờ/agent/channel/model để xem 24h/7d mà không quét `usage_events` | SPEC 187 |
+| **Parity harness** | Bộ kịch bản + truy vấn đo cùng KPI 24h/7d trên GOSO và GoClaw để chứng minh parity | SPEC 187 |
+
+*41+ thuật ngữ, mở rộng khi SPEC mới bổ sung.*

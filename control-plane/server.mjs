@@ -21,8 +21,19 @@ const mime = {
   ".map": "application/json",
 };
 
+function underPrefix(pathname, prefix) {
+  return pathname === prefix || pathname.startsWith(prefix + "/");
+}
+
 function shouldProxy(pathname) {
-  return pathname === "/healthz" || pathname === "/metrics" || pathname.startsWith("/api") || pathname.startsWith("/ws");
+  return (
+    pathname === "/healthz" ||
+    pathname === "/health" ||
+    pathname === "/metrics" ||
+    underPrefix(pathname, "/api") ||
+    underPrefix(pathname, "/v1") ||
+    underPrefix(pathname, "/ws")
+  );
 }
 
 function proxy(req, res) {
