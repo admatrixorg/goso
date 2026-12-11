@@ -14,17 +14,21 @@ import (
 
 // Agent represents an AI agent.
 type Agent struct {
-	ID                string    `json:"id"`
-	TenantID          string    `json:"tenant_id"`
-	AgentKey          string    `json:"agent_key"`
-	DisplayName       string    `json:"display_name"`
-	Model             string    `json:"model,omitempty"`
-	LLMProvider       string    `json:"llm_provider,omitempty"`
-	Instructions      string    `json:"instructions,omitempty"`
-	OrchestrationMode string    `json:"orchestration_mode,omitempty"`
-	Enabled           bool      `json:"enabled"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID                string `json:"id"`
+	TenantID          string `json:"tenant_id"`
+	AgentKey          string `json:"agent_key"`
+	DisplayName       string `json:"display_name"`
+	Model             string `json:"model,omitempty"`
+	LLMProvider       string `json:"llm_provider,omitempty"`
+	Instructions      string `json:"instructions,omitempty"`
+	OrchestrationMode string `json:"orchestration_mode,omitempty"`
+	Enabled           bool   `json:"enabled"`
+	// StartDisabled writes enabled=0 in the INSERT. The zero value keeps
+	// CreateAgent enabled for operators and channels. The importer sets it
+	// so an imported row is never stored enabled and then patched.
+	StartDisabled bool      `json:"-"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // Lite caps when GOSO_LITE=1 (desktop default may set this later).
@@ -49,13 +53,44 @@ type TeamMember struct {
 	Role    string `json:"role"`
 }
 
-// TeamTask is a Kanban card (status todo|doing|done).
+// TeamTask is a Kanban card. Status accepts the Goso vocabulary
+// (todo|doing|done) and the GoClaw one (pending|in_progress|completed and
+// the rest), so imported and local cards share one board.
 type TeamTask struct {
-	ID              string `json:"id"`
-	TeamID          string `json:"team_id"`
-	Title           string `json:"title"`
-	Status          string `json:"status"`
-	AssigneeAgentID string `json:"assignee_agent_id,omitempty"`
+	ID               string   `json:"id"`
+	TenantID         string   `json:"-"`
+	TeamID           string   `json:"team_id"`
+	Title            string   `json:"title"`
+	Subject          string   `json:"subject,omitempty"`
+	Description      string   `json:"description,omitempty"`
+	Status           string   `json:"status"`
+	Priority         int      `json:"priority"`
+	AssigneeAgentID  string   `json:"assignee_agent_id,omitempty"`
+	OwnerAgentID     string   `json:"owner_agent_id,omitempty"`
+	AssigneeUserID   string   `json:"assignee_user_id,omitempty"`
+	CreatedByAgentID string   `json:"created_by_agent_id,omitempty"`
+	ParentID         string   `json:"parent_id,omitempty"`
+	UserID           string   `json:"user_id,omitempty"`
+	Channel          string   `json:"channel,omitempty"`
+	ChatID           string   `json:"chat_id,omitempty"`
+	TaskType         string   `json:"task_type,omitempty"`
+	TaskNumber       int      `json:"task_number"`
+	Identifier       string   `json:"identifier,omitempty"`
+	Result           string   `json:"result,omitempty"`
+	BlockedBy        []string `json:"blocked_by,omitempty"`
+	ProgressPercent  int      `json:"progress_percent"`
+	ProgressStep     string   `json:"progress_step,omitempty"`
+	FollowupAt       string   `json:"followup_at,omitempty"`
+	FollowupCount    int      `json:"followup_count"`
+	FollowupMax      int      `json:"followup_max"`
+	FollowupMessage  string   `json:"followup_message,omitempty"`
+	FollowupChannel  string   `json:"followup_channel,omitempty"`
+	FollowupChatID   string   `json:"followup_chat_id,omitempty"`
+	Metadata         string   `json:"metadata,omitempty"`
+	CreatedAt        string   `json:"created_at,omitempty"`
+	UpdatedAt        string   `json:"updated_at,omitempty"`
+	CommentCount     int      `json:"comment_count"`
+	AttachmentCount  int      `json:"attachment_count"`
 }
 
 // TeamMessage is one mailbox row.
@@ -159,12 +194,15 @@ type Session struct {
 	CreatedAt        time.Time `json:"created_at"`
 }
 
-// Cron job persistence (SPEC 054). Cap is store-side; empty list is a no-op for the runner.
+// Cron job persistence (SPEC 054). CronJobCap is per tenant (SPEC 183),
+// counted the same way as LiteMaxAgents. An empty list is a no-op for the runner.
 const CronJobCap = 20
 
 // CronJob is one scheduled chat into a session.
+// TenantID is copied from the session at create. The HTTP body cannot set it.
 type CronJob struct {
 	ID        string     `json:"id"`
+	TenantID  string     `json:"tenant_id"`
 	Spec      string     `json:"spec"`
 	SessionID string     `json:"session_id"`
 	Message   string     `json:"message"`
@@ -266,6 +304,14 @@ type KGEntity struct {
 	ValidFrom  time.Time  `json:"valid_from"`
 	ValidUntil *time.Time `json:"valid_until,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
+	// CustomerKey scopes an entity written from a channel thread to that
+	// customer (CustomerKeyForLabel). Empty means shared: visible to every
+	// customer, and the value of every row that existed before SPEC 182.
+	// Callers cannot set it; PutKGEntity stamps it from SessionID.
+	CustomerKey string `json:"customer_key,omitempty"`
+	// SessionID is write-only. It is not stored. A channel session stamps
+	// CustomerKey; a web session or an empty id leaves the row shared.
+	SessionID string `json:"-"`
 }
 
 // KGRelation is one L2 edge between entities.
@@ -280,8 +326,11 @@ type KGRelation struct {
 	ValidFrom  time.Time  `json:"valid_from"`
 	ValidUntil *time.Time `json:"valid_until,omitempty"`
 	// Exclusive: on insert, close every current relation with the same
-	// (tenant, from_id, rel) but a different to_id (temporal supersede).
+	// (tenant, from_id, rel, customer_key) but a different to_id.
 	Exclusive bool `json:"exclusive,omitempty"`
+	// CustomerKey and SessionID follow the entity rules.
+	CustomerKey string `json:"customer_key,omitempty"`
+	SessionID   string `json:"-"`
 }
 
 // KGSearchHit is one progressive L1+L2 search row.
@@ -316,15 +365,21 @@ const VaultSearchLimit = 50
 // OwnerExplicit is set only when this process recorded a resolved tenant on a
 // write. Legacy rows stay false; inventory reports them and does not assign one.
 type VaultDoc struct {
-	ID            string    `json:"id"`
-	TenantID      string    `json:"tenant_id"`
-	Title         string    `json:"title"`
-	Path          string    `json:"path"`
-	SHA256        string    `json:"sha256"`
-	Mtime         time.Time `json:"mtime"`
-	Body          string    `json:"body,omitempty"`
-	BodyStatus    string    `json:"body_status,omitempty"`
-	OwnerExplicit bool      `json:"-"`
+	ID         string    `json:"id"`
+	TenantID   string    `json:"tenant_id"`
+	Title      string    `json:"title"`
+	Path       string    `json:"path"`
+	SHA256     string    `json:"sha256"`
+	Mtime      time.Time `json:"mtime"`
+	Body       string    `json:"body,omitempty"`
+	BodyStatus string    `json:"body_status,omitempty"`
+	// Scope is tenant, agent, team or personal (see VaultViewer). On update an
+	// empty Scope keeps the stored scope fields.
+	Scope         string `json:"scope,omitempty"`
+	AgentID       string `json:"agent_id,omitempty"`
+	TeamID        string `json:"team_id,omitempty"`
+	CustomerKey   string `json:"customer_key,omitempty"`
+	OwnerExplicit bool   `json:"-"`
 }
 
 // VaultLink is one [[wikilink]] edge. ToID is empty until the target resolves.
@@ -343,12 +398,15 @@ type VaultSearchHit struct {
 	Path       string `json:"path"`
 	Snippet    string `json:"snippet"`
 	BodyStatus string `json:"body_status,omitempty"`
-	SHA256     string `json:"-"`
+	// Match is keyword, vector or both when hybrid search ran; empty otherwise.
+	Match  string `json:"match,omitempty"`
+	SHA256 string `json:"-"`
 }
 
 // ConnectorRecord is a persisted connector registration (config only, no secrets).
 type ConnectorRecord struct {
 	Name          string          `json:"name"`
+	TenantID      string          `json:"tenant_id"`
 	Transport     string          `json:"transport"`
 	Endpoint      string          `json:"endpoint"`
 	CredentialRef string          `json:"credential_ref,omitempty"`
@@ -438,6 +496,7 @@ type StoreIface interface {
 	ListMessages(string) ([]*Message, error)
 	CreateConnector(ConnectorRecord) (*ConnectorRecord, error)
 	ListConnectors() []*ConnectorRecord
+	ListConnectorsForTenant(tenant string) []*ConnectorRecord
 	GetConnector(string) (*ConnectorRecord, error)
 	SetConnectorEnabled(name string, enabled bool) error
 	UpdateConnector(name string, enabled *bool, endpoint *string, credentialRef *string) (*ConnectorRecord, error)
@@ -459,12 +518,12 @@ type StoreIface interface {
 	LatestSummary(sessionID string) (*Memory, error)
 	SearchMemory(q string) ([]SearchHit, error)
 	PutKGEntity(KGEntity) (*KGEntity, error)
-	GetKGEntity(string) (*KGEntity, error)
+	GetKGEntity(id string, scope KGScope) (*KGEntity, error)
 	PutKGRelation(KGRelation) (*KGRelation, error)
-	ListKGRelations(entityID string) ([]*KGRelation, error)
+	ListKGRelations(entityID string, scope KGScope) ([]*KGRelation, error)
 	ListKGGraph(KGGraphQuery) (*KGGraph, error)
-	ExpandKG(id string) (*KGExpand, error)
-	SearchProgressive(q, tenant string) ([]KGSearchHit, error)
+	ExpandKG(id string, scope KGScope) (*KGExpand, error)
+	SearchProgressive(q, tenant string, scope KGScope) ([]KGSearchHit, error)
 	RecallMemories(q RecallQuery) ([]RecallHit, error)
 	PruneEpisodic(before time.Time) (int, error)
 	SupersedeKGEntity(tenant, id string, until time.Time) error
@@ -478,7 +537,23 @@ type StoreIface interface {
 	ReplaceVaultLinks(fromID string, raws []string) error
 	ListVaultDocLinks(id string) ([]VaultLink, []VaultLink, error)
 	SearchVault(tenant, q string) ([]VaultSearchHit, error)
+	// SearchVaultFor applies the viewer predicate before rank and LIMIT.
+	SearchVaultFor(tenant, q string, v VaultViewer) ([]VaultSearchHit, error)
 	ReResolveVaultLinks() error
+	// Ingest jobs are the source of truth for immutable raw uploads (SPEC 170).
+	// They are not vault_docs rows.
+	PutIngestJob(IngestJob) (*IngestJob, error)
+	GetIngestJob(id string) (*IngestJob, error)
+	FindUploadedIngestJob(tenant, sha256 string) (*IngestJob, error)
+	// FindIngestOriginal is the earliest job for this tenant and original
+	// SHA-256 that is not a duplicate record and not a failed conversion.
+	// SaveUpload uses it so a converted file is still a duplicate, while a
+	// failed conversion can be retried without writing raw/ a second time.
+	FindIngestOriginal(tenant, sha256 string) (*IngestJob, error)
+	ListIngestJobsByStatus(status string) ([]*IngestJob, error)
+	// ClaimIngestJob moves uploaded to converting. A job that is no longer
+	// uploaded returns ErrConflict and is left unchanged.
+	ClaimIngestJob(id string) (*IngestJob, error)
 	UpdateAgent(Agent) (*Agent, error)
 	CreateTeam(Team) (*Team, error)
 	ListTeams() []*Team
@@ -493,6 +568,7 @@ type StoreIface interface {
 	ListTeamTasks(teamID, status string) ([]*TeamTask, error)
 	GetTeamTask(string) (*TeamTask, error)
 	UpdateTeamTask(TeamTask) (*TeamTask, error)
+	DeleteTeamTask(string) error
 	CreateTeamMessage(TeamMessage) (*TeamMessage, error)
 	ListTeamMessages(teamID string) ([]*TeamMessage, error)
 	AddAgentLink(fromID, toID string) error
@@ -519,7 +595,10 @@ type StoreIface interface {
 	UpdateChannelPairing(ChannelPairing) (*ChannelPairing, error)
 	CountPendingChannelPairings(channel, sender string, now time.Time) int
 	CreateCronJob(CronJob) (*CronJob, error)
+	// ListCronJobs returns every tenant. cron.Tick uses it so a non-default
+	// tenant's jobs still run. HTTP listing uses ListCronJobsTenant.
 	ListCronJobs() []*CronJob
+	ListCronJobsTenant(tid string) []*CronJob
 	GetCronJob(string) (*CronJob, error)
 	DeleteCronJob(string) error
 	SetCronEnabled(id string, enabled bool) error
@@ -548,6 +627,22 @@ type StoreIface interface {
 	GetContextFile(tenant, scope, ownerID, name string) (*ContextFile, error)
 	ListContextFiles(tenant, scope, ownerID string) ([]*ContextFile, error)
 	DeleteContextFile(tenant, scope, ownerID, name string) error
+	// Import source ids remember which GoClaw id was already copied into this
+	// destination tenant. Put is add-only: an existing triple is unchanged and
+	// returns ErrExists.
+	GetImportSource(tenant, kind, sourceID string) (gosoID string, ok bool, err error)
+	PutImportSource(tenant, kind, sourceID, gosoID string) error
+	// ListImportSources returns mappings stored for this exact tenant id and kind.
+	ListImportSources(tenant, kind string) ([]ImportSource, error)
+	// DeleteImportSources removes mappings for this exact tenant id and kind
+	// and returns how many rows were removed. Other tenants and other kinds stay.
+	DeleteImportSources(tenant, kind string) (int, error)
+	// DeleteImportSource removes one mapping. The kind is part of the key.
+	DeleteImportSource(tenant, kind, sourceID string) error
+	// DeleteChannelConfig removes one channel_config row by name. The cron and
+	// channel importer uses it only to roll back a row that same call inserted
+	// when the source-id map cannot be saved.
+	DeleteChannelConfig(name string) error
 }
 
 // GatewaySettings is the persisted overlay for GET/PUT /api/config.
@@ -592,6 +687,7 @@ func LiteEnabled() bool {
 
 // Store is an in-memory store. Safe for concurrent use.
 type Store struct {
+	hookExecutions  map[string]*HookExecution
 	mu              sync.RWMutex
 	agents          map[string]*Agent
 	sessions        map[string]*Session
@@ -620,8 +716,14 @@ type Store struct {
 	kgRelations     map[string]*KGRelation
 	channelConfig   map[string]*ChannelConfig
 	channelPairing  map[string]*ChannelPairing
+	importSources   map[string]string
 	gatewaySettings *GatewaySettings
 	contextFiles    map[string]*ContextFile
+	ingestJobs      map[string]*IngestJob
+	hooks           map[string]*Hook
+	authUsers       map[string]*AuthUser
+	authSessions    map[string]*AuthSession
+	toolSettings    map[string]*ToolSettings // tenant\x00tool -> settings
 	seq             int64
 }
 
@@ -683,7 +785,9 @@ func New() *Store {
 		kgRelations:    make(map[string]*KGRelation),
 		channelConfig:  make(map[string]*ChannelConfig),
 		channelPairing: make(map[string]*ChannelPairing),
+		importSources:  make(map[string]string),
 		contextFiles:   make(map[string]*ContextFile),
+		ingestJobs:     make(map[string]*IngestJob),
 	}
 }
 
@@ -772,8 +876,9 @@ func (s *Store) CreateAgent(a Agent) (*Agent, error) {
 			return nil, ErrLiteCap
 		}
 	}
+	// agent_key is unique per tenant, as in UNIQUE(tenant_id, agent_key).
 	for _, v := range s.agents {
-		if v.AgentKey == a.AgentKey {
+		if v.AgentKey == a.AgentKey && SameTenant(v.TenantID, a.TenantID) {
 			return nil, ErrExists
 		}
 	}
@@ -781,7 +886,11 @@ func (s *Store) CreateAgent(a Agent) (*Agent, error) {
 	now := time.Now().UTC()
 	a.CreatedAt = now
 	a.UpdatedAt = now
-	a.Enabled = true
+	if a.StartDisabled {
+		a.Enabled = false
+	} else {
+		a.Enabled = true
+	}
 	cp := a
 	s.agents[cp.ID] = &cp
 	out := cp
@@ -868,6 +977,7 @@ func (s *Store) DeleteAgent(id string) error {
 		delete(s.sessions, sid)
 		delete(s.messages, sid)
 		delete(s.memories, sid)
+		s.deleteSessionCronLocked(sid)
 	}
 	delete(s.agentConns, id)
 	delete(s.agentLinks, id)
@@ -991,6 +1101,7 @@ func (s *Store) DeleteSession(id string) error {
 	delete(s.sessions, id)
 	delete(s.messages, id)
 	delete(s.memories, id)
+	s.deleteSessionCronLocked(id)
 	return nil
 }
 
@@ -1042,6 +1153,9 @@ func (s *Store) CreateConnector(c ConnectorRecord) (*ConnectorRecord, error) {
 	if c.Transport == "" {
 		c.Transport = "http"
 	}
+	if c.TenantID == "" {
+		c.TenantID = DefaultTenant
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.connectors[c.Name]; ok {
@@ -1058,6 +1172,23 @@ func (s *Store) ListConnectors() []*ConnectorRecord {
 	defer s.mu.RUnlock()
 	out := make([]*ConnectorRecord, 0, len(s.connectors))
 	for _, v := range s.connectors {
+		cp := *v
+		out = append(out, &cp)
+	}
+	return out
+}
+
+func (s *Store) ListConnectorsForTenant(tenant string) []*ConnectorRecord {
+	if tenant == "" {
+		tenant = DefaultTenant
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*ConnectorRecord, 0, len(s.connectors))
+	for _, v := range s.connectors {
+		if v.TenantID != tenant {
+			continue
+		}
 		cp := *v
 		out = append(out, &cp)
 	}
@@ -1179,6 +1310,23 @@ func (s *Store) LinkAgentConnector(agentID, connectorName string) error {
 		s.agentConns[agentID] = make(map[string]struct{})
 	}
 	s.agentConns[agentID][connectorName] = struct{}{}
+	return nil
+}
+
+func (s *Store) DeleteConnector(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return errors.New("name is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.connectors[name]; !ok {
+		return ErrNotFound
+	}
+	delete(s.connectors, name)
+	for _, set := range s.agentConns {
+		delete(set, name)
+	}
 	return nil
 }
 

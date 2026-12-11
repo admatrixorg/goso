@@ -28,3 +28,10 @@
 | 16 | 2026-08-20 | **SPEC 007: Vite+React+TS cho Control Plane, gateway là nguồn chân lý** | Nhanh, nhẹ, không UI framework nặng | Next.js, Tailwind nặng |
 
 | 17 | 2026-08-20 | **SPEC 008-013: plan-only, không code chi tiết** | Hoàn thiện quy hoạch tới release trước khi code tiếp, theo yêu cầu /goal | Code chi tiết 008-013 ngay |
+
+| 18 | 2026-12-01 | **SPEC 188: một ZaloCRM org = một tenant goso (1:1)** | Chìa ký của ZaloCRM là chìa tổ chức; 1:1 thì "chìa org" = `bridge_secret` của mọi kênh trong tenant, không cần bảng ánh xạ mới | N:1 (một org nhiều tenant) — phải đổi sang chìa theo `accountId` |
+| 19 | 2026-12-01 | **SPEC 188: goso thay GoClaw bằng alias mạng `goclaw`, cổng 8080, trong stack `zalocrm`** | ZaloCRM chỉ nhận `https`, `http://goclaw`, `http://host.docker.internal` (hard-code trong `bridgeUrl()`); alias giữ nguyên cấu hình CRM, không sửa code AGPL | Đổi `GOCLAW_BRIDGE_URL` sang `host.docker.internal` vĩnh viễn (phụ thuộc máy host, không chạy được trên VPS Linux) |
+| 20 | 2026-12-01 | **SPEC 188: không phơi `/internal/tenants/:tid/agents` trên goso** | Endpoint đó đọc thẳng Postgres GoClaw; goso không có schema ấy và CRM chỉ dùng để hiện danh sách agent trong UI | Viết endpoint tương đương + sửa sidecar (cross-repo, lợi ích thấp) |
+| 21 | 2026-12-01 | **SPEC 188: không dùng `/api/internal/goclaw/context`** | Cầu là delta-only như GoClaw; nạp lại transcript CRM vào mỗi tin sẽ làm prompt phình theo cấp số nhân (đã là lý do GoClaw bỏ) | Nạp 20–50 tin lịch sử mỗi lượt |
+| 22 | 2026-12-07 | **SPEC 190 T10: giữ expand timestamptz, hoãn contract** (không drop cột `text`) | `-verify-ts` trên prod: 19/19 cột shadow đầy, 81.473/81.473 dòng, 0 dòng thiếu; rào cản là writer/API vẫn ghi text — đổi shape response là thay đổi riêng, làm ẩu sẽ phá client | Đổi toàn bộ writer sang timestamptz trong SPEC 190 (trộn thay đổi shape API với hạ tầng, rủi ro prod) |
+| 23 | 2026-12-07 | **SPEC 190 T13: đo parity bằng snapshot GoClaw trên VPS 2** (`goclaw_ref`), không cần DSN sống | VPS 2 không chạy GoClaw; snapshot 537 MB cho cùng cửa sổ 7 ngày với cùng bộ KPI | Chờ GoClaw sống trên VPS (không có kế hoạch) / so bằng số ước lượng (đã cấm) |

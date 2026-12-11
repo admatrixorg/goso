@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/store"
 	"github.com/mqglobal/goso/gateway/internal/tenant"
 	"github.com/mqglobal/goso/gateway/internal/tts"
+	"github.com/mqglobal/goso/gateway/internal/vault"
 	"github.com/mqglobal/goso/gateway/internal/webhook"
 	"github.com/mqglobal/goso/gateway/internal/workstation"
 )
@@ -56,6 +58,8 @@ type Options struct {
 	Slack    http.HandlerFunc
 	Feishu   http.HandlerFunc
 	WhatsApp http.HandlerFunc
+	// ZCRM takes customer messages ZaloCRM bridges to tenants' Zalo channels.
+	ZCRM     http.HandlerFunc
 	Webhooks *webhook.Registry
 	// LLM is the env registry used for GET/test overlay (sqlite rows merge; env wins).
 	LLM *llm.Registry
@@ -153,9 +157,38 @@ func Router(st store.StoreIface, version string) http.Handler {
 // NewRouter builds the mux with optional connector/approval/event/billing deps.
 func NewRouter(opt Options) http.Handler {
 	opt.defaults()
+	if x := store.Telemetry(opt.Store); x != nil {
+		activitySink = func(rec auditlog.Record, r *http.Request) {
+			actor := strings.TrimSpace(rec.Actor)
+			if actor == "" {
+				actor = "system"
+			}
+			tenantID := store.DefaultTenant
+			if r != nil {
+				tenantID = requestTenant(r)
+			}
+			details := ""
+			if len(rec.After) > 0 {
+				if b, err := json.Marshal(rec.After); err == nil {
+					details = string(b)
+				}
+			}
+			created := rec.TS.UTC().Format(time.RFC3339)
+			if rec.TS.IsZero() {
+				created = time.Now().UTC().Format(time.RFC3339)
+			}
+			_ = x.InsertActivity(store.ActivityRow{
+				TenantID: tenantID, ActorType: "operator", ActorID: actor, Action: rec.Action,
+				EntityType: rec.Entity, EntityID: rec.EntityID, Details: details,
+				IPAddress: rec.IP, CreatedAt: created,
+			})
+		}
+	}
 	mux := routerBase(opt)
 	registerChannels(mux, opt)
 	registerWebhookRoutes(mux, opt)
+	registerHookRoutes(mux, opt)
+	registerToolSettingsRoutes(mux, opt)
 	registerProviderRoutes(mux, opt)
 	var chat http.HandlerFunc
 	if opt.Runtime != nil {
@@ -172,7 +205,40 @@ func NewRouter(opt Options) http.Handler {
 	registerConnectorRoutes(mux, opt)
 	registerCronRoutes(mux, opt)
 	registerBackupRoutes(mux, opt)
-	registerPairingRoutes(mux, opt.Pairing)
+	registerPairingRoutes(mux, opt.Pairing, opt.Store)
+	registerAuthLoginRoutes(mux, opt.Store)
+	registerAuthSessionRoutes(mux, opt.Store)
+	registerUserDirectoryRoutes(mux, opt.Store)
+	usageStoreForSummary = opt.Store
+	skillListStore = opt.Store
+	registerExtrasRoutes(mux, opt.Store)
+	registerMCPGrantRoutes(mux, opt.Store)
+	registerZaloPersonalRoutes(mux, opt.Store)
+	registerZaloSendRoutes(mux, opt.Store)
+	registerZaloListenRoutes(mux, opt.Store)
+	wireZaloInbound(opt.Store, opt.Provider, opt.Meter)
+	registerHookRegistryRoutes(mux, opt.Store)
+	registerVaultVersionRoutes(mux, opt.Store)
+	registerVaultStorageRoutes(mux, opt.Store)
+	registerKGDedupRoutes(mux, opt.Store)
+	registerKGExtractRoutes(mux, opt.Store, opt.Provider)
+	registerPairedDeviceRoutes(mux, opt.Store)
+	registerAgentConfigPermissionRoutes(mux, opt.Store)
+	registerRunTimelineRoutes(mux, opt.Store)
+	registerSubagentTaskRoutes(mux, opt.Store)
+	registerGrantMatrixRoutes(mux, opt.Store)
+	registerWorkstationExecRoutes(mux, opt.Store)
+	aliasAPI(mux, "POST /api/workstations/{id}/probe", handleWorkstationProbe(opt.Store))
+	registerExtraRoutes(mux, opt)
+	registerAgentAdvancedRoutes(mux, opt)
+	registerAgentSkillsExtraRoutes(mux, opt.Store)
+	registerSkillRegistryRoutes(mux, opt.Store)
+	registerSkillsExtraRoutes(mux, opt)
+	registerMiscExtraRoutes(mux, opt)
+	registerMiscExtra2Routes(mux, opt)
+	registerGoClawCompatRoutes(mux, opt)
+	registerChannelInstanceWriteRoutes(mux, opt.Store)
+	registerChannelDetailPanelRoutes(mux, opt.Store)
 	registerChannelPairingRoutes(mux, opt.Store)
 	registerZaloPersonalQR(mux, opt.Store)
 	registerPendingRoutes(mux, opt)
@@ -198,17 +264,25 @@ func routerBase(opt Options) *http.ServeMux {
 	al := opt.Audit
 	version := opt.Version
 	mux := http.NewServeMux()
+	registerGoClawExtraDeps(opt)
 
+	registerSchedulerStats(mux)
+	registerEventBusStats(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": version, "ws_up": WSMounted()})
+		body := map[string]any{"ok": true, "version": version, "ws_up": WSMounted()}
+		if vault.QuotaStatus() == "quota_required" {
+			body["quota_required"] = true
+		}
+		writeJSON(w, http.StatusOK, body)
 	})
 
 	// Agents
-	mux.HandleFunc("POST /api/agents", handleCreateAgent(st, ev, al))
+	aliasAPI(mux, "POST /api/agents", handleCreateAgent(st, ev, al))
 	aliasAPI(mux, "GET /api/agents", handleListAgents(st))
-	mux.HandleFunc("GET /api/agents/{id}", handleGetAgent(st))
-	mux.HandleFunc("PATCH /api/agents/{id}", handlePatchAgent(st, ev, al))
-	mux.HandleFunc("DELETE /api/agents/{id}", handleDeleteAgent(st, ev, al))
+	aliasAPI(mux, "GET /api/agents/{id}", handleGetAgent(st))
+	aliasAPI(mux, "PATCH /api/agents/{id}", handlePatchAgent(st, ev, al))
+	aliasAPI(mux, "PUT /api/agents/{id}", handlePatchAgent(st, ev, al))
+	aliasAPI(mux, "DELETE /api/agents/{id}", handleDeleteAgent(st, ev, al))
 
 	// Sessions
 	mux.HandleFunc("POST /api/sessions", handleCreateSession(st))
@@ -244,6 +318,10 @@ func routerBase(opt Options) *http.ServeMux {
 	mux.HandleFunc("GET /api/vault/docs/{id}", handleGetVaultDoc(st))
 	mux.HandleFunc("GET /api/vault/docs", handleListVaultDocs(st))
 	mux.HandleFunc("PUT /api/vault/docs", handlePutVaultDoc(st))
+	mux.HandleFunc("POST /api/vault/upload", handleVaultUpload(st, al))
+	mux.HandleFunc("GET /api/vault/ingest/{id}", handleGetVaultIngest(st))
+	mux.HandleFunc("GET /api/vault/embeddings", handleVaultEmbeddings())
+	mux.HandleFunc("POST /api/vault/embeddings/backfill", handleVaultBackfill())
 
 	aliasAPI(mux, "GET /api/skills", handleListSkills())
 	aliasAPI(mux, "POST /api/skills", handleCreateSkill())
@@ -276,7 +354,9 @@ func handleCreateAgent(st store.StoreIface, ev *eventstore.Store, al *auditlog.S
 			DisplayName       string `json:"display_name"`
 			Model             string `json:"model"`
 			LLMProvider       string `json:"llm_provider"`
+			Provider          string `json:"provider"`
 			Instructions      string `json:"instructions"`
+			AgentDescription  string `json:"agent_description"`
 			OrchestrationMode string `json:"orchestration_mode"`
 			Enabled           *bool  `json:"enabled"`
 		}
@@ -295,6 +375,12 @@ func handleCreateAgent(st store.StoreIface, ev *eventstore.Store, al *auditlog.S
 			return
 		}
 		body.LLMProvider = strings.TrimSpace(body.LLMProvider)
+		if body.LLMProvider == "" {
+			body.LLMProvider = strings.TrimSpace(body.Provider)
+		}
+		if strings.TrimSpace(body.Instructions) == "" {
+			body.Instructions = strings.TrimSpace(body.AgentDescription)
+		}
 		if rejectUnknownProvider(w, st, body.LLMProvider, body.Model) {
 			return
 		}
@@ -343,7 +429,7 @@ func handleCreateAgent(st store.StoreIface, ev *eventstore.Store, al *auditlog.S
 			Action: "create", Entity: "agent", EntityID: a.ID,
 			After: auditMeta(true, map[string]any{"agent_key": a.AgentKey, "enabled": a.Enabled}),
 		})
-		writeJSON(w, http.StatusCreated, a)
+		writeJSON(w, http.StatusCreated, publicAgentView(a, false, false))
 	}
 }
 
@@ -353,9 +439,10 @@ func handleListAgents(st store.StoreIface) http.HandlerFunc {
 		if list == nil {
 			list = []*store.Agent{}
 		}
-		out := make([]*store.Agent, 0, len(list))
+		defaultKey := firstEnabledAgentKey(list)
+		out := make([]publicAgent, 0, len(list))
 		for _, a := range list {
-			out = append(out, agentListView(a))
+			out = append(out, publicAgentView(a, true, a.AgentKey == defaultKey))
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"agents": out})
 	}
@@ -370,6 +457,38 @@ func agentListView(a *store.Agent) *store.Agent {
 	return &cp
 }
 
+// publicAgent is the GoClaw UI shape. Chat filters status==="active".
+type publicAgent struct {
+	store.Agent
+	Status    string `json:"status"`
+	Provider  string `json:"provider,omitempty"`
+	IsDefault bool   `json:"is_default"`
+}
+
+func publicAgentView(a *store.Agent, hideInstructions, isDefault bool) publicAgent {
+	if a == nil {
+		return publicAgent{}
+	}
+	cp := *a
+	if hideInstructions {
+		cp.Instructions = ""
+	}
+	status := "disabled"
+	if cp.Enabled {
+		status = "active"
+	}
+	return publicAgent{Agent: cp, Status: status, Provider: cp.LLMProvider, IsDefault: isDefault}
+}
+
+func firstEnabledAgentKey(list []*store.Agent) string {
+	for _, a := range list {
+		if a != nil && a.Enabled {
+			return a.AgentKey
+		}
+	}
+	return ""
+}
+
 func handleGetAgent(st store.StoreIface) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -378,7 +497,7 @@ func handleGetAgent(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusNotFound, "agent not found")
 			return
 		}
-		writeJSON(w, http.StatusOK, a)
+		writeJSON(w, http.StatusOK, publicAgentView(a, false, false))
 	}
 }
 
@@ -394,7 +513,9 @@ func handlePatchAgent(st store.StoreIface, ev *eventstore.Store, al *auditlog.St
 			OrchestrationMode *string `json:"orchestration_mode"`
 			Model             *string `json:"model"`
 			LLMProvider       *string `json:"llm_provider"`
+			Provider          *string `json:"provider"`
 			Instructions      *string `json:"instructions"`
+			AgentDescription  *string `json:"agent_description"`
 			Enabled           *bool   `json:"enabled"`
 			IfUpdatedAt       *string `json:"if_updated_at"`
 		}
@@ -433,14 +554,23 @@ func handlePatchAgent(st store.StoreIface, ev *eventstore.Store, al *auditlog.St
 		if body.Model != nil {
 			upd.Model = *body.Model
 		}
-		if body.LLMProvider != nil {
-			upd.LLMProvider = strings.TrimSpace(*body.LLMProvider)
+		if body.LLMProvider != nil || body.Provider != nil {
+			p := ""
+			if body.LLMProvider != nil {
+				p = strings.TrimSpace(*body.LLMProvider)
+			}
+			if p == "" && body.Provider != nil {
+				p = strings.TrimSpace(*body.Provider)
+			}
+			upd.LLMProvider = p
 			if rejectUnknownProvider(w, st, upd.LLMProvider, upd.Model) {
 				return
 			}
 		}
 		if body.Instructions != nil {
 			upd.Instructions = *body.Instructions
+		} else if body.AgentDescription != nil {
+			upd.Instructions = *body.AgentDescription
 		}
 		if body.Enabled != nil {
 			upd.Enabled = *body.Enabled
@@ -472,7 +602,7 @@ func handlePatchAgent(st store.StoreIface, ev *eventstore.Store, al *auditlog.St
 			Before: auditMeta(true, map[string]any{"enabled": cur.Enabled}),
 			After:  auditMeta(true, map[string]any{"enabled": a.Enabled}),
 		})
-		writeJSON(w, http.StatusOK, a)
+		writeJSON(w, http.StatusOK, publicAgentView(a, false, false))
 	}
 }
 
@@ -997,23 +1127,28 @@ func registerChannels(mux *http.ServeMux, opt Options) {
 		{"POST /api/channels/slack/webhook", opt.Slack},
 		{"POST /api/channels/feishu/webhook", opt.Feishu},
 		{"POST /api/channels/whatsapp/webhook", opt.WhatsApp},
+		{"POST " + channel.ZCRMBridgePath, opt.ZCRM},
 	} {
 		if r.h != nil {
 			mux.HandleFunc(r.path, r.h)
 		}
 	}
+	if opt.Channels != nil {
+		mux.HandleFunc("POST /api/channels/telegram/webhook/{tenant}/{inst}", handleTenantTelegramWebhook(opt.Channels))
+		mux.HandleFunc("POST /api/channels/zalo-oa/bot/{tenant}/{inst}", handleTenantZaloBotWebhook(opt.Channels))
+	}
 	aliasAPI(mux, "GET /api/channels", handleListChannels(opt.Store, opt.Channels))
-	aliasAPI(mux, "GET /api/channels/{name}/health", handleChannelHealth(opt.Store, opt.Channels))
-	aliasAPI(mux, "PATCH /api/channels/{name}", handlePatchChannel(opt.Store))
-	aliasAPI(mux, "PUT /api/channels/{name}/secrets", handlePutChannelSecrets(opt.Store))
-	aliasAPI(mux, "DELETE /api/channels/{name}/secrets", handleDeleteChannelSecrets(opt.Store))
+	mux.HandleFunc("GET /api/channels/{name}/health", handleChannelHealth(opt.Store, opt.Channels))
+	aliasAPI(mux, "PATCH /api/channels/{name}", handlePatchChannel(opt.Store, opt.Channels))
+	aliasAPI(mux, "PUT /api/channels/{name}/secrets", handlePutChannelSecrets(opt.Store, opt.Channels))
+	aliasAPI(mux, "DELETE /api/channels/{name}/secrets", handleDeleteChannelSecrets(opt.Store, opt.Channels))
 	aliasAPI(mux, "POST /api/channels/{name}/test", handleTestChannel(opt.Store, opt.Channels))
 }
 
 func handleListChannels(st store.StoreIface, mgr *channel.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"channels": overlayChannelRows(st, channel.CatalogWith(st, mgr)),
+			"channels": channelRows(st, mgr, requestTenant(r)),
 			"lite":     store.LiteEnabled(),
 		})
 	}
@@ -1021,12 +1156,11 @@ func handleListChannels(st store.StoreIface, mgr *channel.Manager) http.HandlerF
 
 func handleChannelHealth(st store.StoreIface, mgr *channel.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimSpace(r.PathValue("name"))
-		if !channel.Known(name) {
-			writeErr(w, http.StatusNotFound, "not found")
+		name, ok := channelTarget(w, r)
+		if !ok {
 			return
 		}
-		for _, row := range overlayChannelRows(st, channel.CatalogWith(st, mgr)) {
+		for _, row := range channelRows(st, mgr, requestTenant(r)) {
 			if row.Name == name {
 				writeJSON(w, http.StatusOK, row)
 				return
@@ -1048,6 +1182,7 @@ func overlayChannelRows(st store.StoreIface, rows []channel.Info) []channel.Info
 				out[i].AllowFrom = append([]string(nil), cfg.AllowFrom...)
 				out[i].AllowFromCount = len(cfg.AllowFrom)
 				out[i].Enabled = cfg.Enabled
+				out[i].Settings = cfg.Settings
 			}
 		}
 		pol := channel.MergePolicy(out[i].Name, cfg)
@@ -1058,13 +1193,13 @@ func overlayChannelRows(st store.StoreIface, rows []channel.Info) []channel.Info
 	return out
 }
 
-func handlePatchChannel(st store.StoreIface) http.HandlerFunc {
+func handlePatchChannel(st store.StoreIface, mgr *channel.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimSpace(r.PathValue("name"))
-		if !channel.Known(name) {
-			writeErr(w, http.StatusNotFound, "not found")
+		name, ok := channelTarget(w, r)
+		if !ok {
 			return
 		}
+		owner, owned := channel.TenantOf(name)
 		var body map[string]any
 		dec := json.NewDecoder(r.Body)
 		if err := dec.Decode(&body); err != nil && err != io.EOF {
@@ -1078,7 +1213,8 @@ func handlePatchChannel(st store.StoreIface) http.HandlerFunc {
 				return
 			}
 		}
-		cfg := store.ChannelConfig{Name: name, Enabled: true}
+		// A new tenant bot starts off; the older single bot keeps its old default.
+		cfg := store.ChannelConfig{Name: name, Enabled: !owned}
 		if st != nil {
 			if prev, err := st.GetChannelConfig(name); err == nil && prev != nil {
 				cfg = *prev
@@ -1125,12 +1261,30 @@ func handlePatchChannel(st store.StoreIface) http.HandlerFunc {
 			s, _ := v.(string)
 			s = strings.TrimSpace(s)
 			if s != "" && st != nil {
-				if _, err := st.GetAgent(s); err != nil {
+				a, err := st.GetAgent(s)
+				if err != nil || a == nil || (owned && !store.SameTenant(a.TenantID, owner)) {
 					writeErr(w, http.StatusNotFound, "agent not found")
 					return
 				}
 			}
 			cfg.AgentID = s
+		}
+		if v, ok := body["settings"]; ok {
+			m, ok := v.(map[string]any)
+			if !ok {
+				writeErr(w, http.StatusBadRequest, "settings must be an object")
+				return
+			}
+			next, msg := mergeChannelSettings(cfg.Settings, m)
+			if msg != "" {
+				writeErr(w, http.StatusBadRequest, msg)
+				return
+			}
+			cfg.Settings = next
+		}
+		if owned && cfg.Enabled && strings.TrimSpace(cfg.AgentID) == "" {
+			writeErr(w, http.StatusBadRequest, "bind an agent before enabling")
+			return
 		}
 		if st != nil {
 			if err := st.PutChannelConfig(cfg); err != nil {
@@ -1138,8 +1292,48 @@ func handlePatchChannel(st store.StoreIface) http.HandlerFunc {
 				return
 			}
 		}
+		if owned {
+			mgr.Reconcile()
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": name})
 	}
+}
+
+// mergeChannelSettings applies a PATCH settings object: a string, number or
+// bool sets a key, null removes it. Secrets belong in PUT /secrets, and a
+// crm_base_url must be an http(s) URL.
+func mergeChannelSettings(prev map[string]string, patch map[string]any) (map[string]string, string) {
+	out := map[string]string{}
+	for k, v := range prev {
+		out[k] = v
+	}
+	for k, v := range patch {
+		key := strings.ToLower(strings.TrimSpace(k))
+		if key == "" || channelSecretKey(key) {
+			return nil, "settings may not hold secrets"
+		}
+		switch val := v.(type) {
+		case nil:
+			delete(out, key)
+			continue
+		case string:
+			out[key] = strings.TrimSpace(val)
+		case bool, float64:
+			out[key] = fmt.Sprint(val)
+		default:
+			return nil, "settings values must be strings, numbers or bools"
+		}
+		if key == channel.SettingCRMBaseURL && out[key] != "" {
+			u, err := url.Parse(out[key])
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return nil, "crm_base_url must be an http(s) URL"
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil, ""
+	}
+	return out, ""
 }
 
 func channelSecretKey(k string) bool {
@@ -1173,4 +1367,59 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// channelTarget reads {name}: a catalog name, or a tenant's instance name
+// ("<tenant>/<catalog>/<name>", sent with each "/" as %2F). Another tenant's
+// instance is 404, as if it did not exist. It writes the 404 itself.
+func channelTarget(w http.ResponseWriter, r *http.Request) (string, bool) {
+	name := strings.TrimSpace(r.PathValue("name"))
+	if channel.Known(name) {
+		return name, true
+	}
+	owner, ok := channel.TenantOf(name)
+	if !ok || !store.SameTenant(owner, requestTenant(r)) {
+		writeErr(w, http.StatusNotFound, "not found")
+		return "", false
+	}
+	return name, true
+}
+
+// channelRows is the catalog plus the caller tenant's own instances.
+func channelRows(st store.StoreIface, mgr *channel.Manager, tenant string) []channel.Info {
+	rows := channel.CatalogWith(st, mgr)
+	for _, n := range channel.InstanceNames(st, tenant) {
+		rows = append(rows, channel.InstanceInfo(st, mgr, n))
+	}
+	return overlayChannelRows(st, rows)
+}
+
+// handleTenantZaloBotWebhook takes a tenant Zalo Bot's webhook event.
+func handleTenantZaloBotWebhook(mgr *channel.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		name := channel.InstanceName(r.PathValue("tenant"), "zalo-oa", r.PathValue("inst"))
+		bot := mgr.ZaloBot(name)
+		if _, ok := channel.TenantOf(name); !ok || bot == nil {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		bot.HandleUpdate(w, r)
+	}
+}
+
+// handleTenantTelegramWebhook takes a tenant bot's webhook update.
+func handleTenantTelegramWebhook(mgr *channel.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		name := channel.InstanceName(r.PathValue("tenant"), "telegram", r.PathValue("inst"))
+		if _, ok := channel.TenantOf(name); !ok {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		bot := mgr.TelegramBot(name)
+		if bot == nil {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		bot.HandleUpdate(w, r)
+	}
 }

@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -49,10 +50,56 @@ var viewPrefixes = []string{
 }
 
 // Grant is a hashed issued API key that passed Accept. Secret is never stored here.
+// TenantID is the tenant the key was issued for; every request made with the
+// key runs inside that tenant.
 type Grant struct {
-	ID     string
-	Prefix string
-	Scopes []string
+	ID       string
+	Prefix   string
+	TenantID string
+	Scopes   []string
+}
+
+// tenantHeader mirrors tenant.Header (auth cannot import tenant).
+const tenantHeader = "X-Goso-Tenant"
+
+// defaultTenant mirrors store.DefaultTenant. A key issued for it is the
+// operator's own key and keeps the gateway-wide paths its scopes allow.
+const defaultTenant = "default"
+
+type grantKey struct{}
+
+// WithGrant stores the accepted key on ctx so tenant resolution can bind the
+// request to the key's tenant.
+func WithGrant(ctx context.Context, g Grant) context.Context {
+	return context.WithValue(ctx, grantKey{}, g)
+}
+
+// GrantFrom returns the key accepted for this request, if any.
+func GrantFrom(ctx context.Context) (Grant, bool) {
+	if ctx == nil {
+		return Grant{}, false
+	}
+	g, ok := ctx.Value(grantKey{}).(Grant)
+	return g, ok
+}
+
+// KeyTenant is the tenant a grant is bound to ("default" when unset).
+func (g Grant) KeyTenant() string {
+	t := strings.TrimSpace(g.TenantID)
+	if t == "" {
+		return defaultTenant
+	}
+	return t
+}
+
+// TenantMismatch reports a request whose tenant header names a tenant other
+// than the key's own. Such a request is refused, never silently rebound.
+func TenantMismatch(g Grant, r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	raw := strings.TrimSpace(r.Header.Get(tenantHeader))
+	return raw != "" && raw != g.KeyTenant()
 }
 
 // Has reports whether the grant includes scope (admin implies all).
@@ -81,6 +128,13 @@ type Config struct {
 	Bypass  []string
 	Pairing *Pairing
 	Keys    KeyGate
+	// Sessions resolves a signed-in user token to an identity. Nil keeps
+	// admin/view-only behavior.
+	Sessions SessionGate
+	// SelfAuth reports a request that its handler authenticates itself, such
+	// as a Telegram webhook carrying the bot's secret token. Such a request
+	// skips the Bearer check; the handler must reject a bad secret.
+	SelfAuth func(*http.Request) bool
 }
 
 // RequireToken returns middleware that enforces Bearer token auth.
@@ -101,7 +155,11 @@ func RequireTokens(admin, view string, bypass []string) func(http.Handler) http.
 func Require(cfg Config) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if pairingExchangePath(r) || nodeRequestPath(r) {
+			if pairingExchangePath(r) || nodeRequestPath(r) || authLoginPath(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if cfg.SelfAuth != nil && cfg.SelfAuth(r) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -130,10 +188,16 @@ func Require(cfg Config) func(http.Handler) http.Handler {
 				_ = json.NewEncoder(w).Encode(map[string]string{"error": "forbidden"})
 				return
 			}
+			if cfg.Sessions != nil {
+				if id, ok := cfg.Sessions.Accept(got); ok {
+					next.ServeHTTP(w, r.WithContext(WithIdentity(r.Context(), id)))
+					return
+				}
+			}
 			if cfg.Keys != nil {
 				if g, ok := cfg.Keys.Accept(got); ok {
-					if scopeAllows(g, r) {
-						next.ServeHTTP(w, r)
+					if !TenantMismatch(g, r) && scopeAllows(g, r) {
+						next.ServeHTTP(w, r.WithContext(WithGrant(r.Context(), g)))
 						return
 					}
 					w.Header().Set("Content-Type", "application/json")
@@ -146,6 +210,18 @@ func Require(cfg Config) func(http.Handler) http.Handler {
 			w.WriteHeader(http.StatusUnauthorized)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
 		})
+	}
+}
+
+func authLoginPath(r *http.Request) bool {
+	if r == nil || r.Method != http.MethodPost {
+		return false
+	}
+	switch r.URL.Path {
+	case "/api/auth/login", "/v1/auth/login":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -193,10 +269,13 @@ func scopeAllows(g Grant, r *http.Request) bool {
 	if r == nil {
 		return false
 	}
+	path := r.URL.Path
+	if g.KeyTenant() != defaultTenant && gatewayWide(path) {
+		return false
+	}
 	if g.Has("admin") {
 		return true
 	}
-	path := r.URL.Path
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 		if g.Has("read") && viewPathAllowed(path) {
@@ -205,7 +284,7 @@ func scopeAllows(g Grant, r *http.Request) bool {
 		if g.Has("approvals") && approvalsPath(path) {
 			return true
 		}
-		return false
+		return g.Has("read") && tenantUserList(g, r)
 	}
 	if privilegedWrite(path) {
 		return false
@@ -222,8 +301,30 @@ func scopeAllows(g Grant, r *http.Request) bool {
 	return g.Has("write")
 }
 
+// tenantUserList lets a gateway-wide key with read scope list the people of
+// one tenant, so a service outside the gateway that keeps its own directory can
+// find who runs each tenant. The list handler filters by the tenant_id query,
+// not by the key, so a tenant-bound key must never reach it, and a query
+// without tenant_id (every tenant's people at once) is refused.
+func tenantUserList(g Grant, r *http.Request) bool {
+	if g.KeyTenant() != defaultTenant {
+		return false
+	}
+	if r.URL.Path != "/api/users" && r.URL.Path != "/v1/users" {
+		return false
+	}
+	return strings.TrimSpace(r.URL.Query().Get("tenant_id")) != ""
+}
+
 func privilegedWrite(path string) bool {
 	return hasPathPrefix(path, "/api/api-keys", "/v1/api-keys", "/api/tenants", "/v1/tenants", "/api/packages", "/v1/packages", "/api/system/backup", "/v1/system/backup", "/api/system/restore", "/v1/system/restore")
+}
+
+// gatewayWide paths see or change every tenant at once (all keys, all
+// tenants, packages, backup/restore, pairing). A key issued for a customer
+// tenant never reaches them, whatever its scopes.
+func gatewayWide(path string) bool {
+	return privilegedWrite(path) || pairingWritePath(path)
 }
 
 func pairingWritePath(path string) bool {

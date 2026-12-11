@@ -15,8 +15,40 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/agent"
 	"github.com/mqglobal/goso/gateway/internal/cron"
 	"github.com/mqglobal/goso/gateway/internal/llm"
+	"github.com/mqglobal/goso/gateway/internal/runservice"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
+
+func TestFireSessionChatWritesRunRegistry(t *testing.T) {
+	st, err := store.OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	a, err := st.CreateAgent(store.Agent{TenantID: "default", AgentKey: "cron-run", DisplayName: "Cron", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := st.CreateSession(store.Session{TenantID: "default", AgentID: a.ID, Label: "cron-run"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := agent.New(st, nil, nil, nil, llm.Echo{})
+	runservice.SetDefault(runservice.New(st, rt))
+	t.Cleanup(func() { runservice.SetDefault(nil) })
+
+	fire := FireSessionChat(rt, st, llm.Echo{}, nil)
+	if err := fire(context.Background(), sess.ID, "ping"); err != nil {
+		t.Fatal(err)
+	}
+	page, total := store.Runs(st).ListRuns(store.RunQuery{TenantID: "default"})
+	if total != 1 || len(page) != 1 {
+		t.Fatalf("runs = %d/%d", len(page), total)
+	}
+	if page[0].Channel != "cron" || page[0].Status != store.RunCompleted {
+		t.Fatalf("run = %+v", page[0])
+	}
+}
 
 func TestCron_EmptyList(t *testing.T) {
 	_, h := newTestServer()
@@ -184,7 +216,7 @@ func TestCron_Cap20(t *testing.T) {
 		`{"spec":"every:1h","session_id":"`+sess.ID+`","message":"m"}`))
 	req.Header.Set("Content-Type", "application/json")
 	h.ServeHTTP(w, req)
-	if w.Code != 400 {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "cron cap: max 20 jobs per tenant") {
 		t.Fatalf("cap %d %s", w.Code, w.Body.String())
 	}
 }

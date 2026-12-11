@@ -22,11 +22,14 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/bridge"
 	"github.com/mqglobal/goso/gateway/internal/config"
 	"github.com/mqglobal/goso/gateway/internal/health"
+	"github.com/mqglobal/goso/gateway/internal/lease"
 	"github.com/mqglobal/goso/gateway/internal/pipeline"
 	"github.com/mqglobal/goso/gateway/internal/replycheck"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/serve"
 	"github.com/mqglobal/goso/gateway/internal/store"
+	"github.com/mqglobal/goso/gateway/internal/usage"
+	"github.com/mqglobal/goso/gateway/internal/vault"
 )
 
 const (
@@ -94,12 +97,16 @@ Environment:
   GOSO_OPENAI_API_KEY      OpenAI key (optional)
   GOSO_OPENROUTER_API_KEY  Named OpenAI-compat (also GROQ, DEEPSEEK, GEMINI, MISTRAL, XAI, MINIMAX, DASHSCOPE)
   GOSO_ROUTER9_BASE_URL    Construct named provider router9 when set (key optional)
-  GOSO_WEB_SEARCH          ddg or 1 = DuckDuckGo Instant Answer for builtin web_search (empty = not_configured)
+  GOSO_LOOPBACK_HOST       Rewrite localhost/127.0.0.1/::1 in LLM base URLs (compose: host.docker.internal)
+  GOSO_WEB_SEARCH          builtin web_search: 1 = brave,exa,tavily,ddg; or a list (tavily,ddg); ddg = DuckDuckGo only (empty = not_configured)
+  GOSO_BRAVE_API_KEY       Brave Search key for web_search (keyless providers are skipped)
+  GOSO_EXA_API_KEY         Exa search key for web_search
+  GOSO_TAVILY_API_KEY      Tavily search key for web_search
   GOSO_SANDBOX_IMAGE       docker image for builtin sandbox; also needs docker on PATH (empty = not_configured)
   GOSO_BROWSER_BIN         existing Chrome/Chromium file (or CHROME_PATH); empty = browser not_configured
   GOSO_FFMPEG              existing ffmpeg file for builtin media (or PATH ffmpeg + GOSO_MEDIA=1)
   GOSO_MEDIA / GOSO_MEDIA_* 1 = PATH ffmpeg for media, and image_gen/tts only with an injected test double (never a paid API)
-  GOSO_SKILLS_DIR          One-level SKILL.md folders for use_skill / skill_search / POST-DELETE /api/skills; empty = fail-closed
+  GOSO_SKILLS_DIR          Shared <dir>/<name>/SKILL.md (default tenant writes). Other tenants: <dir>/t/<tenant>/<name>/SKILL.md. Empty = fail-closed
   GOSO_CONTEXT_DIR         Direct children SOUL.md IDENTITY.md AGENTS.md (optional USER.md); empty = no inject
   GOSO_CONTEXT_FILES       1 = durable per-tenant agent and user context files. Default off (routes 404, chat unchanged)
   GOSO_TELEGRAM_BOT_TOKEN  Telegram bot token (optional)
@@ -119,6 +126,14 @@ Environment:
   GOSO_BACKUP_DIR          Snapshot dir for VACUUM INTO (default ./var/backups)
   GOSO_VAULT_DIR           Knowledge vault root (default data/vault)
   GOSO_VAULT_SCOPED_SYNC   1 = vault_scoped_sync on. Off blocks sync and does not restore a global scan. Default off
+  GOSO_VAULT_UPLOAD        1 = POST /api/vault/upload (admin or write key). Default off (404, body still capped at 1 MiB)
+  GOSO_VAULT_INGEST_MAX_BYTES  Per-file cap when upload is on (default 20971520). Other /api routes stay at 1 MiB
+  GOSO_VAULT_INGEST_QUOTA_BYTES  Per-tenant disk quota in bytes. Required before upload can write. Missing or invalid fails closed
+  GOSO_VAULT_DOCLING       1 = convert uploaded raw files to sources/inbox via the Docling sidecar. Default off (jobs stay uploaded, sidecar is not called)
+  GOSO_VAULT_DOCLING_URL   Internal sidecar base URL. Empty, or a refused connection, fails the job as not_configured. Default empty
+  GOSO_VAULT_DOCLING_PAGE_TIMEOUT  Per-page limit (Go duration or seconds). Default 60s. Not measured on VPS2
+  GOSO_VAULT_DOCLING_PAGE_ATTEMPTS Per-page tries before the job is failed as timeout. Default 2, cap 10
+  GOSO_VAULT_DOCLING_PAGE_BUDGET   Page slots the gateway waits for one sidecar call. Default 32, cap 500. Not measured on VPS2
   GOSO_CONTACTS_DURABLE    1 = persist the contact directory in SQLite or Postgres (no 200 cap). Default off keeps the in-memory directory
   GOSO_LITE                1 = cap 5 agents / 1 team; Channels page lite-off (SPEC 038/055)
   GOSO_ADMIN_TOKEN         Bearer token for /api/* and /ws (required unless GOSO_DEV_MODE=1)
@@ -259,6 +274,22 @@ func runGateway(args []string) {
 		fmt.Println("rate limit: off")
 	}
 
+	convertCtx, convertStop := context.WithCancel(context.Background())
+	defer convertStop()
+	go lease.Loop(convertCtx, st, "usage-rollup", func(ctx context.Context) {
+		usage.Loop(ctx, st, time.Hour)
+	})
+	if vault.DoclingEnabled() {
+		worker := vault.NewConvertWorker(st, vault.Dir())
+		go lease.Loop(convertCtx, st, "vault-convert", func(ctx context.Context) {
+			worker.Loop(ctx)
+		})
+		log.Printf("vault docling: on")
+	}
+	// Vector search is optional: a missing env, a bad env or a store without
+	// pgvector leaves vault search keyword-only and never stops startup.
+	vault.StartEmbeddings(convertCtx, st)
+
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
@@ -269,9 +300,19 @@ func runGateway(args []string) {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
+	convertStop()
+	// Flip /readyz before closing the listener so a load balancer can stop
+	// sending new requests during a rolling deploy.
+	serve.BeginDrain()
+	time.Sleep(1500 * time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	_ = srv.Shutdown(ctx)
+	cancel()
+	drainCtx, drainCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer drainCancel()
+	if err := serve.Drain(drainCtx); err != nil {
+		log.Printf("scheduler drain: %v", err)
+	}
 }
 
 func runBridge(args []string) {

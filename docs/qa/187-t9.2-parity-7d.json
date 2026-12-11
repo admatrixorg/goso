@@ -1,0 +1,21 @@
+{
+  "window": "7d",
+  "generated_at": "2026-11-30T19:20:00+07:00",
+  "source": "goso-parity -goso-dsn postgres://goso:***@127.0.0.1:5455/goso -window 7d -format json",
+  "metrics": {
+    "sessions": 323,
+    "messages": 401,
+    "runs": 60,
+    "tool_calls": 1,
+    "llm_calls": 1881,
+    "failed_runs": 0,
+    "usage_snapshots": 22,
+    "episodic": 35,
+    "vault_docs": 3641,
+    "kg_entities": 8243
+  },
+  "goclaw": {
+    "available": false,
+    "reason": "no GoClaw Postgres DSN/import on VPS 2; historical parity baseline from REVIEW-2026-11-29 (24h): 46 sessions, 54 runs, 13 tool calls, 1923 usage snapshots"
+  }
+}

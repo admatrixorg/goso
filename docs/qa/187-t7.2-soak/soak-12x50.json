@@ -1,0 +1,11 @@
+{
+  "channels": 12,
+  "enqueued": 600,
+  "duplicates": 12,
+  "done": 600,
+  "dead": 0,
+  "p95_ms": 2.544,
+  "elapsed_ms": 1705,
+  "rate_limited": 0,
+  "pass": true
+}

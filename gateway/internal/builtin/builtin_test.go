@@ -13,11 +13,12 @@ import (
 	"testing"
 
 	"github.com/mqglobal/goso/gateway/internal/connector"
+	"github.com/mqglobal/goso/gateway/internal/skill"
 )
 
 func TestCatalog_Tools(t *testing.T) {
 	got := Catalog()
-	if len(got) != 16 {
+	if len(got) != 18+len(mediaCatalog) {
 		t.Fatalf("len %d", len(got))
 	}
 	byName := map[string]Spec{}
@@ -25,9 +26,9 @@ func TestCatalog_Tools(t *testing.T) {
 		byName[s.Name] = s
 	}
 	want := []string{
-		ToolWebSearch, ToolWebFetch, ToolSandbox, ToolBrowser, ToolMedia, ToolImageGen, ToolTTS,
+		ToolWebSearch, ToolWebFetch, ToolSandbox, ToolBrowser, ToolMedia, ToolCreatePPTX, ToolWait, ToolImageGen, ToolTTS,
 		ToolUseSkill, ToolSkillSearch, ToolReadFile, ToolWriteFile, ToolListFiles, ToolEdit, ToolSendFile,
-		ToolSearch, ToolGlob,
+		ToolSearch, ToolGlob, ToolDatetime, ToolMessage,
 	}
 	for _, n := range want {
 		if !IsName(n) {
@@ -43,14 +44,25 @@ func TestCatalog_Tools(t *testing.T) {
 	if byName[ToolListFiles].RequiresApproval || byName[ToolSendFile].RequiresApproval || byName[ToolSearch].RequiresApproval || byName[ToolGlob].RequiresApproval {
 		t.Fatal("list_files/send_file/search/glob must not require approval")
 	}
-	if !byName[ToolSandbox].RequiresApproval || !byName[ToolBrowser].RequiresApproval || !byName[ToolMedia].RequiresApproval {
-		t.Fatal("sandbox/browser/media require approval")
+	if !byName[ToolSandbox].RequiresApproval || !byName[ToolBrowser].RequiresApproval || !byName[ToolMedia].RequiresApproval || !byName[ToolCreatePPTX].RequiresApproval {
+		t.Fatal("sandbox/browser/media/create_pptx require approval")
 	}
-	if !byName[ToolImageGen].RequiresApproval || !byName[ToolTTS].RequiresApproval {
-		t.Fatal("image_gen/tts require approval")
+	if byName[ToolWait].RequiresApproval {
+		t.Fatal("wait must not require approval")
+	}
+	if !byName[ToolImageGen].RequiresApproval {
+		t.Fatal("legacy image_gen requires approval")
+	}
+	// The approval executor drops the tool result, so tools that return a
+	// path the agent must use next (tts, create_image) do not gate.
+	if byName[ToolTTS].RequiresApproval || byName[ToolCreateImage].RequiresApproval || byName[ToolReadImage].RequiresApproval || byName[ToolReadDocument].RequiresApproval || byName[ToolReadAudio].RequiresApproval || byName[ToolSTT].RequiresApproval {
+		t.Fatal("media read/create tools must not require approval")
 	}
 	if !byName[ToolWriteFile].RequiresApproval || !byName[ToolEdit].RequiresApproval {
 		t.Fatal("write_file/edit require approval")
+	}
+	if byName[ToolDatetime].RequiresApproval || !byName[ToolMessage].RequiresApproval {
+		t.Fatal("datetime is read-only; message requires approval")
 	}
 }
 
@@ -320,6 +332,35 @@ func TestInvoke_UseSkillEmptyEnv(t *testing.T) {
 	res, err = Invoke(context.Background(), ToolSkillSearch, map[string]any{"query": "demo"}, true)
 	if err != nil || res == nil || res.Status != "not_configured" {
 		t.Fatalf("skill_search %v %+v", err, res)
+	}
+}
+
+func TestInvoke_UseSkillTenantContext(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("GOSO_SKILLS_DIR", root)
+	t.Setenv("GOSO_WORKSPACE", "")
+	if _, err := skill.Create("", "bao-gia", "shared quote"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := skill.Create("minh-an-sales", "bao-gia", "Cố vấn Minh An sales quote"); err != nil {
+		t.Fatal(err)
+	}
+	ctx := skill.WithTenant(context.Background(), "minh-an-sales")
+	res, err := Invoke(ctx, ToolUseSkill, map[string]any{"name": "bao-gia"}, false)
+	if err != nil || res == nil || res.Status != "ok" {
+		t.Fatalf("%v %+v", err, res)
+	}
+	raw, _ := json.Marshal(res.Content)
+	if !strings.Contains(string(raw), "sales quote") {
+		t.Fatalf("tenant context %s", raw)
+	}
+	res, err = Invoke(context.Background(), ToolUseSkill, map[string]any{"name": "bao-gia"}, false)
+	if err != nil || res == nil || res.Status != "ok" {
+		t.Fatalf("default %v %+v", err, res)
+	}
+	raw, _ = json.Marshal(res.Content)
+	if !strings.Contains(string(raw), "shared quote") || strings.Contains(string(raw), "sales quote") {
+		t.Fatalf("unset context %s", raw)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/mqglobal/goso/gateway/internal/auth"
 	"github.com/mqglobal/goso/gateway/internal/security"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
@@ -32,11 +33,29 @@ func Enabled() bool {
 //   - GOSO_MULTI_TENANT unset/off → always default (header ignored; demo/single-tenant).
 //   - Empty or invalid header → default.
 //   - Non-default requires the admin bearer; view-token cannot switch tenants.
+//   - An issued API key always runs in its own tenant. The auth middleware has
+//     already refused a key whose header names another tenant.
 func Resolve(r *http.Request) string {
 	if r == nil || !Enabled() {
 		return Default
 	}
-	raw := strings.TrimSpace(r.Header.Get(Header))
+	if g, ok := auth.GrantFrom(r.Context()); ok {
+		return store.NormalizeTenant(g.KeyTenant())
+	}
+	if id, ok := auth.IdentityFrom(r.Context()); ok {
+		if !id.IsOwner() {
+			return store.NormalizeTenant(id.TenantID)
+		}
+		// An owner may switch tenant with a valid header. Without one, the
+		// session tenant is the answer, never the "default" stub.
+		if raw := tenantHeader(r); raw != "" {
+			if tt := store.NormalizeTenant(raw); store.TenantOK(tt) {
+				return tt
+			}
+		}
+		return store.NormalizeTenant(id.TenantID)
+	}
+	raw := tenantHeader(r)
 	id := store.NormalizeTenant(raw)
 	if id == Default {
 		return Default
@@ -54,8 +73,20 @@ func Invalid(r *http.Request) bool {
 	if r == nil || !Enabled() {
 		return false
 	}
-	raw := strings.TrimSpace(r.Header.Get(Header))
+	raw := tenantHeader(r)
 	return raw != "" && !store.TenantOK(raw)
+}
+
+func tenantHeader(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	for _, k := range []string{Header, "X-GoClaw-Tenant-Id", "X-Goclaw-Tenant-Id"} {
+		if v := strings.TrimSpace(r.Header.Get(k)); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func isAdmin(r *http.Request) bool {

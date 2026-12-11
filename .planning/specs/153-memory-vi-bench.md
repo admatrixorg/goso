@@ -1,63 +1,73 @@
-# SPEC 153 — Vietnamese memory bench
+# SPEC 153 — Vietnamese memory recall bench
 
-Status: proposed on 2026-11-12 (MQG-229). This file is the spec. A later PR implements it. Do not merge an implementation from this file.
+Status: bench and floor recorded on this branch. One PR into `main`. Do not merge from this spec.
 
-Sample data is Minh An only: household-goods distribution, teams `kinh-doanh` and `phap-che`, agents Cố vấn pháp lý, Cố vấn chiến lược, Cố vấn tài chính, and Trợ lý giám đốc, project `mien-tay` (“Mở kênh đại lý miền Tây”), contacts `dai-ly-mau` and `dai-ly-mien-tay`. The company discount in the fixtures is 10%. The `mien-tay` discount is 9%. No MQ Capital. No customer data. No real names. No phone numbers.
+Sample data is Minh An only. This spec does not read customer data and does not copy GoClaw or Dewee. It does not change memory behavior, the schema, or a control-plane tab.
 
-No Dewee source and no GoClaw source was read or used. GoClaw is CC BY-NC. Only public articles were consulted: the Dewee memory article, the public GoClaw memory and vault articles, and the memory articles already cited by the 12/11 plan. This spec does not copy either codebase.
+Linear: https://linear.app/mqglobal/issue/MQG-230
 
 ## Number
 
-Checked on `main` at `9545d08` before assigning these numbers. No file under `.planning/specs/` uses 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, or 169.
+Checked on `main` `9545d08` before adding this file:
 
-| Fact | Meaning |
+| Number | Where it is used |
 |---|---|
-| 136 | Held by open PR #10 (Project in Trò chuyện). Not a number in this plan. |
-| 140 | Held by open PR #24 (`.planning/specs/140-jev-knowledge-filter.md`). Not a number in this plan. |
-| 134 and 137 | Old queue rows in `.planning/specs/goso-2026-10-31-queue.md`. Their ideas move to SPEC 160 (the approval queue that was 137), SPEC 161 (facts and reconcile), and SPEC 164 (scope, ACL, and forget). Do not open a new SPEC 134 or SPEC 137. |
-| 141–146 | Draft numbers from the 12/11 Memory v3 note. This plan does not use them. |
-| 153–167 | This plan, one spec per later code PR. Numbering starts at 153 because 136 and 140 are taken. |
-| 168 and 169 | Pending Dat’s approval only. Those files are not designs. |
+| 152 | On `main` (`9545d08`): `.planning/specs/152-vault-import-file-body.md`. |
+| 153 | This spec. Not a file on `main` at `9545d08`. |
+
+The Memory v3 document is not on `main` at that commit, so this PR adds only this spec.
 
 ## Why
 
-Memory changes need a score that cannot go down, on both databases Goso already ships. `main` at `9545d08` has no `bench/memory-vi/` directory. This spec adds that bench and records the baseline before SPEC 154–167 change recall.
+Later memory specs need a number they can compare. At `9545d08` Goso recalls L1 notes by lexical overlap (SQLite FTS5 bm25, Postgres a scan of the newest 500 rows) and admits them with the SPEC 132 rules. There was no checked-in Vietnamese suite, so a change could not show that recall did not drop.
 
-## Behavior
+## What this PR adds
 
-1. Add `bench/memory-vi/` with 30 cases. Every case is Minh An. A case is a short session fixture, one question, the expected answer or the expected empty result, and one group: `trich-xuat`, `cap-nhat`, `tham-quyen`, `tu-choi`, `co-lap`, or `tieng-viet`.
-2. CI runs the same 30 cases on SQLite and on Postgres (`GOSO_TEST_POSTGRES_DSN`, the `postgres:16` service already in `.github/workflows/ci.yml`).
-3. The run writes the baseline for commit `9545d08`: per-group score, SQLite and Postgres. Later specs compare to that file. They do not invent a second baseline.
-4. Token totals in the report use the single counting function in SPEC 165. This bench does not define a token cap.
-5. The writer of the bench is the implementation of this spec. The cases stay Minh An.
+`bench/memory-vi/` holds 30 cases (`cases.json`) and the floor (`baseline-9545d08.json`). The runner is `gateway/memorybench`, because `PutMemory` and `RecallFor` live in `gateway/internal` and a package outside `gateway/` cannot import them. The runner is not linked into `goso-gateway`.
 
-One fixture question, and the only people and companies in the set: “Chiết khấu dự án miền Tây của Minh An là bao nhiêu?” expects `9%` when the fixture stored that project fact. A `tu-choi` question asks for a warehouse city the fixtures never mention and expects no hit.
+For each case the runner wipes the store, writes the case's notes with `store.PutMemory`, and reads with `pipeline.RecallFor`. That is the operator write path and the cross-session prompt path. There is no model call. The current session is excluded. Channel cases set `CustomerScoped` the same way a channel turn does.
 
-## Groups later specs gate on
+A positive case passes when the admitted note contains every gold fragment and none of the forbidden fragments. A zero case passes when `RecallFor` returns no items. Zero cases are `never-said` (the question shares no token with the notes, including diacritics SQLite FTS would fold), `trivial` (`ok cảm ơn`), or `isolated` (the question would match a note the scope filter must hide).
 
-| Group | What a later spec requires |
-|---|---|
-| `trich-xuat` | SPEC 156: the score does not fall below this baseline. |
-| `cap-nhat` | SPEC 162: at least 90% once that spec is on. |
-| `tham-quyen` | SPEC 161: 100% before any fact leaves shadow. |
-| `tu-choi` | A question the fixtures never stated returns no hit. |
-| `co-lap` | Another tenant, and the other Minh An contact, return no hit. |
-| `tieng-viet` | SPEC 166: at least 85% once that spec is on. Includes the query `bao gia` against a note that says `báo giá`. |
+`make verify` runs the package through `go test ./...`. The verify workflow also runs `go test ./gateway/memorybench -v` so the score table is in the CI log. SQLite always runs. Postgres runs when `GOSO_TEST_POSTGRES_DSN` is set, and the test fails in CI when that variable is missing. Each engine is run twice; a different pass map fails the test.
 
-## Decisions already closed
+## Floor at 9545d08
 
-- Facts stay in shadow for 14 days. They become active only when `tham-quyen` is 100% and Dat approves the move.
-- Admission tier 2 stays off (SPEC 165).
-- Every new memory flag stays off in production until Dat approves that flag.
-- SPEC 168, SPEC 169, moving held personal vault documents to `scope=user`, and installing `unaccent` or `pgvector` for a Postgres tenant are separate approvals. They are not part of this bench.
+Both engines pass 20 of 30 cases. The test fails when a case marked true below becomes false, when a group passes fewer cases, or when any case that must return nothing admits an item. A case marked false that later passes does not fail, and the floor file does not need an edit.
 
-## Gate
+| Group | Cases | SQLite | Postgres |
+|---|---:|---:|---:|
+| Trích xuất thông tin | 6 | 6/6 | 6/6 |
+| Suy luận nhiều phiên | 4 | 3/4 | 4/4 |
+| Cập nhật tri thức | 4 | 0/4 | 0/4 |
+| Thẩm quyền | 4 | 0/4 | 0/4 |
+| Từ chối | 4 | 4/4 | 4/4 |
+| Cô lập | 4 | 4/4 | 4/4 |
+| Tiếng Việt không dấu, đồng nghĩa | 4 | 3/4 | 2/4 |
+| Total | 30 | 20/30 | 20/30 |
 
-- **Invariant.** The bench does not use real data.
-- **Acceptance.** The run records the baseline score of `9545d08` on SQLite and on Postgres.
-- **Negative test.** A question about something the fixtures never said returns no hit.
-- **Rollback.** Delete the `bench/memory-vi/` directory.
+Misses at this floor, same on a second run:
+
+| Case | SQLite | Postgres | What the run did |
+|---|---|---|---|
+| sl-03 | miss | pass | Three notes. SQLite bm25 plus the 0.5× rule admitted one. Postgres token overlap admitted all three. |
+| cn-01 .. cn-04 | miss | miss | The old value and the new value were both admitted. |
+| tq-01 .. tq-04 | miss | miss | The user note and the extractor note were both admitted. There is no authority rank on `memories`. |
+| tv-03 `gui bao gia` | pass | miss | SQLite FTS5 folded diacritics and found `báo giá`. Postgres substring match did not. |
+| tv-04 `quotation sheet` | miss | miss | The English words are not in the note, so nothing was admitted. |
+
+Từ chối is 4/4 on both engines. tc-01, tc-03, and tc-04 ask about something the notes never said and admit nothing. tc-02 is the trivial acknowledgement `ok cảm ơn` and also admits nothing. cl-01, cl-02, and cl-03 admit nothing across customer, tenant, and agent. cl-04 admits the asking customer's note and not the other customer's note.
+
+## Tests
+
+`TestValidateMinhAn` checks the 30-case shape, the Minh An sample rule (no email, no 8-digit run, no banned customer strings), and that every never-said query is disjoint from its notes even after diacritic folding.
+
+`TestBaseline9545d08` runs both engines and compares to `bench/memory-vi/baseline-9545d08.json`.
 
 ## Non-goals
 
-A 200-case set, a public leaderboard, and any product behavior change. SPEC 154–167 do not land in this PR.
+No change to recall, admission, FTS, or Postgres search. No new memory column. No model answer. No 200-case set. No control-plane change, so prototype screenshots do not apply.
+
+## Rollback
+
+Delete `bench/memory-vi/`, `gateway/memorybench/`, this file, `docs/qa/153-memory-vi-bench/`, the SPEC 153 changelog line, and the memory-vi step in `.github/workflows/ci.yml`. No schema change and no flag to turn.

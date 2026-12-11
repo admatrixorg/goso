@@ -8,16 +8,20 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mqglobal/goso/gateway/internal/approval"
 	"github.com/mqglobal/goso/gateway/internal/builtin"
 	"github.com/mqglobal/goso/gateway/internal/connector"
+	"github.com/mqglobal/goso/gateway/internal/cron"
 	"github.com/mqglobal/goso/gateway/internal/eventstore"
+	"github.com/mqglobal/goso/gateway/internal/hooks"
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/observe"
 	"github.com/mqglobal/goso/gateway/internal/pipeline"
 	"github.com/mqglobal/goso/gateway/internal/security"
+	"github.com/mqglobal/goso/gateway/internal/skill"
 	"github.com/mqglobal/goso/gateway/internal/store"
 	"github.com/mqglobal/goso/gateway/internal/team"
 )
@@ -47,18 +51,29 @@ type ChatResult struct {
 	Provider  string         `json:"provider,omitempty"`
 	Trace     []Trace        `json:"trace,omitempty"`
 	Spans     []observe.Span `json:"spans,omitempty"`
+	// Usage sums the token usage of the turn's model calls (zero when the
+	// provider reports none). Not part of the HTTP reply.
+	Usage llm.Usage `json:"-"`
 }
 
 // ErrMentionNotFound means the one-turn @ agent is missing or outside the session tenant.
 var ErrMentionNotFound = errors.New("agent not found")
 
-// ErrAgentInactive means the one-turn @ agent is paused.
+// ErrAgentInactive means the one-turn @ agent, or the session agent, is paused.
 var ErrAgentInactive = errors.New("agent is inactive")
+
+// ErrSessionArchived means the session is closed and must not call a model.
+var ErrSessionArchived = errors.New("session is archived")
 
 // ChatTurn is optional per-message routing. MentionAgentID does not change the session agent.
 // Empty mention uses the session agent. The session model override, when set, still wins over the agent model.
 type ChatTurn struct {
 	MentionAgentID string
+	// Channel marks a customer message from an external channel (Telegram,
+	// Zalo, Lark, …). Channels always answered their thread: an archived
+	// session or a paused session agent still gets a reply, and an agent whose
+	// named provider is missing answers with the gateway provider.
+	Channel bool
 }
 
 // CallResult is a single tool-layer invocation (direct or from chat).
@@ -79,6 +94,20 @@ type Runtime struct {
 	Memory    pipeline.StageFunc
 	Summarize pipeline.StageFunc
 	Observer  *observe.Observer
+	// CronFire runs a cron job's message as a chat turn (the ticker's fire
+	// func). Nil leaves the cron tool's run action not_configured.
+	CronFire cron.FireFunc
+
+	// ToolCacheTTL caches ListTools per agent so a turn does not run
+	// MCP tools/list on every iteration. Zero disables the cache.
+	ToolCacheTTL time.Duration
+	toolCacheMu  sync.Mutex
+	toolCache    map[string]toolCacheEntry
+}
+
+type toolCacheEntry struct {
+	tools   []BoundTool
+	expires time.Time
 }
 
 // New constructs a Runtime. Missing deps are allocated empty.
@@ -95,7 +124,10 @@ func New(st store.StoreIface, reg *connector.Registry, gate *approval.Gate, ev *
 	if provider == nil {
 		provider = llm.Echo{}
 	}
-	rt := &Runtime{Store: st, Registry: reg, Gate: gate, Events: ev, LLM: provider, Hooks: pipeline.NewDispatcher()}
+	rt := &Runtime{Store: st, Registry: reg, Gate: gate, Events: ev, LLM: provider, Hooks: pipeline.NewDispatcher(), ToolCacheTTL: 5 * time.Minute, toolCache: map[string]toolCacheEntry{}}
+	if eng := hooks.NewEngine(st); eng != nil {
+		rt.Hooks.SetSource(eng)
+	}
 	rt.attachExecutor()
 	return rt
 }
@@ -156,6 +188,13 @@ func (rt *Runtime) attachExecutor() {
 				}
 			}
 		}
+		tid := store.DefaultTenant
+		if rt.Store != nil && req.AgentID != "" {
+			if ag, err := rt.Store.GetAgent(req.AgentID); err == nil && ag != nil {
+				tid = store.NormalizeTenant(ag.TenantID)
+			}
+		}
+		ctx = builtin.WithCaller(skill.WithTenant(ctx, tid), req.AgentID, req.SessionID)
 		_, err := builtin.Invoke(ctx, req.Tool, req.Args, enabled)
 		return err
 	}
@@ -163,6 +202,15 @@ func (rt *Runtime) attachExecutor() {
 
 // ListTools returns tools from connectors linked to the agent (or all if none linked).
 func (rt *Runtime) ListTools(ctx context.Context, agentID string) ([]BoundTool, error) {
+	if rt.ToolCacheTTL > 0 {
+		rt.toolCacheMu.Lock()
+		if e, ok := rt.toolCache[agentID]; ok && time.Now().Before(e.expires) {
+			out := append([]BoundTool(nil), e.tools...)
+			rt.toolCacheMu.Unlock()
+			return out, nil
+		}
+		rt.toolCacheMu.Unlock()
+	}
 	names := rt.connectorNames(agentID)
 	var out []BoundTool
 	for _, name := range names {
@@ -181,15 +229,32 @@ func (rt *Runtime) ListTools(ctx context.Context, agentID string) ([]BoundTool, 
 	for _, t := range builtin.Tools() {
 		out = append(out, BoundTool{Connector: builtin.ConnectorName, Tool: t})
 	}
+	if rt.ToolCacheTTL > 0 {
+		rt.toolCacheMu.Lock()
+		if rt.toolCache == nil {
+			rt.toolCache = map[string]toolCacheEntry{}
+		}
+		rt.toolCache[agentID] = toolCacheEntry{tools: append([]BoundTool(nil), out...), expires: time.Now().Add(rt.ToolCacheTTL)}
+		rt.toolCacheMu.Unlock()
+	}
 	return out, nil
 }
 
+// peekConnector returns an enabled connector for tool listing. A disabled
+// connector is left out: its tools must not reach the model, and listing them
+// would start its MCP process for nothing.
 func peekConnector(reg *connector.Registry, name string) (connector.Connector, error) {
 	if reg == nil {
 		return nil, connector.ErrNotFound
 	}
-	c, _, err := reg.Peek(name)
-	return c, err
+	c, enabled, err := reg.Peek(name)
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		return nil, connector.ErrUnavailable
+	}
+	return c, nil
 }
 
 func (rt *Runtime) connectorNames(agentID string) []string {
@@ -198,8 +263,20 @@ func (rt *Runtime) connectorNames(agentID string) []string {
 			return linked
 		}
 	}
+	tenant := ""
+	if agentID != "" && rt.Store != nil {
+		if ag, err := rt.Store.GetAgent(agentID); err == nil && ag != nil {
+			tenant = ag.TenantID
+		}
+	}
 	var names []string
 	for _, c := range rt.Registry.List() {
+		if tenant != "" {
+			rec, err := rt.Store.GetConnector(c.Name())
+			if err != nil || rec == nil || !store.SameTenant(rec.TenantID, tenant) {
+				continue
+			}
+		}
 		names = append(names, c.Name())
 	}
 	return names
@@ -285,16 +362,38 @@ func (rt *Runtime) CallTool(ctx context.Context, connectorName, tool string, arg
 }
 
 func (rt *Runtime) callBuiltin(ctx context.Context, traceID, tool string, args map[string]any, start time.Time) (*CallResult, error) {
-	if builtin.RequiresApproval(tool) {
+	// Every built-in tool runs in the calling agent's tenant: skills read that
+	// tenant's skills, file tools use that tenant's workspace folder.
+	if !skill.HasTenant(ctx) {
+		tid := store.DefaultTenant
+		if rt.Store != nil && callMetaFrom(ctx).AgentID != "" {
+			if ag, err := rt.Store.GetAgent(callMetaFrom(ctx).AgentID); err == nil && ag != nil {
+				tid = store.NormalizeTenant(ag.TenantID)
+			}
+		}
+		ctx = skill.WithTenant(ctx, tid)
+	}
+	meta := callMetaFrom(ctx)
+	ctx = builtin.WithCaller(ctx, meta.AgentID, meta.SessionID)
+	// Prepare refuses a bad call before it reaches the approval inbox and
+	// freezes the target the approver will see (message tool).
+	args, refusal := builtin.Prepare(ctx, tool, args)
+	var res *connector.InvokeResult
+	var err error
+	switch {
+	case refusal != nil:
+		res = refusal
+	case builtin.RequiresApproval(tool):
 		return rt.pendingApproval(ctx, traceID, builtin.ConnectorName, tool, args, map[string]any{
 			"requires_approval": true,
 		}, start), nil
+	default:
+		enabled := false
+		if rt.Store != nil {
+			enabled = rt.Store.GetToolFlag(tool)
+		}
+		res, err = builtin.Invoke(ctx, tool, args, enabled)
 	}
-	enabled := false
-	if rt.Store != nil {
-		enabled = rt.Store.GetToolFlag(tool)
-	}
-	res, err := builtin.Invoke(ctx, tool, args, enabled)
 	lat := time.Since(start)
 	if err != nil {
 		return rt.fail(traceID, builtin.ConnectorName, tool, start, err)
@@ -458,6 +557,12 @@ func (rt *Runtime) ChatWithTurn(ctx context.Context, sessionID, message, promptM
 		sessionMode = s.PromptMode
 		sessionAgent = s.AgentID
 		turnAgent = s.AgentID
+		if s.Archived && !turn.Channel {
+			return nil, ErrSessionArchived
+		}
+		if ag, aerr := rt.Store.GetAgent(s.AgentID); aerr == nil && ag != nil && !ag.Enabled && !turn.Channel {
+			return nil, ErrAgentInactive
+		}
 		mention := strings.TrimSpace(turn.MentionAgentID)
 		if mention != "" && mention != s.AgentID {
 			ag, aerr := rt.Store.GetAgent(mention)
@@ -481,6 +586,10 @@ func (rt *Runtime) ChatWithTurn(ctx context.Context, sessionID, message, promptM
 		}
 		ctx = WithCallMeta(ctx, turnAgent, s.ID, "agent:"+turnAgent)
 		p, rerr := llm.Resolve(rt.Store, providerName, model, rt.LLM)
+		if rerr != nil && turn.Channel && errors.Is(rerr, llm.ErrProviderNotFound) {
+			p, rerr = rt.LLM, nil
+			providerName = ""
+		}
 		if rerr != nil {
 			return nil, rerr
 		}
@@ -531,6 +640,7 @@ func (rt *Runtime) ChatWithTurn(ctx context.Context, sessionID, message, promptM
 		res.Reply = out.Reply
 		res.Trace = toAgentTraces(out.Trace)
 		res.Spans = out.Spans
+		res.Usage = out.Usage
 	}
 	return res, nil
 }
@@ -552,7 +662,7 @@ func (a runtimeTools) List(ctx context.Context, agentID string) ([]llm.ToolSpec,
 	if err != nil {
 		return nil, err
 	}
-	out := make([]llm.ToolSpec, 0, len(tools)+7)
+	out := make([]llm.ToolSpec, 0, len(tools)+9)
 	for _, bt := range tools {
 		out = append(out, llm.ToolSpec{
 			Name:        pipeline.AdvertiseName(bt.Connector, bt.Tool.Name),
@@ -565,6 +675,8 @@ func (a runtimeTools) List(ctx context.Context, agentID string) ([]llm.ToolSpec,
 	out = append(out, team.ToolSpecs(mode)...)
 	out = append(out, pipeline.MemoryToolSpecs()...)
 	out = append(out, pipeline.SessionToolSpecs()...)
+	out = append(out, pipeline.VaultToolSpecs()...)
+	out = append(out, pipeline.OpsToolSpecs()...)
 	if a.rt.Store != nil && agentID != "" {
 		names := make([]string, 0, len(out))
 		for _, t := range out {
@@ -576,7 +688,7 @@ func (a runtimeTools) List(ctx context.Context, agentID string) ([]llm.ToolSpec,
 }
 
 func (a runtimeTools) Call(ctx context.Context, agentID string, call llm.ToolCall) (pipeline.CallOutcome, error) {
-	if pipeline.IsMemoryTool(call.Name) || pipeline.IsSessionTool(call.Name) {
+	if pipeline.IsMemoryTool(call.Name) || pipeline.IsSessionTool(call.Name) || pipeline.IsVaultTool(call.Name) {
 		tid := store.DefaultTenant
 		if a.rt.Store != nil && agentID != "" {
 			if ag, err := a.rt.Store.GetAgent(agentID); err == nil && ag != nil {
@@ -586,9 +698,12 @@ func (a runtimeTools) Call(ctx context.Context, agentID string, call llm.ToolCal
 		var body string
 		var err error
 		caller := callMetaFrom(ctx).SessionID
-		if pipeline.IsMemoryTool(call.Name) {
+		switch {
+		case pipeline.IsMemoryTool(call.Name):
 			body, err = pipeline.DispatchMemoryTool(a.rt.Store, tid, caller, call)
-		} else {
+		case pipeline.IsVaultTool(call.Name):
+			body, err = pipeline.DispatchVaultToolAs(a.rt.Store, "", tid, agentID, caller, call)
+		default:
 			body, err = pipeline.DispatchSessionTool(a.rt.Store, tid, caller, call)
 		}
 		failed := err != nil
@@ -607,6 +722,9 @@ func (a runtimeTools) Call(ctx context.Context, agentID string, call llm.ToolCal
 		}
 		out.Trace.Status = "ok"
 		return out, nil
+	}
+	if pipeline.IsOpsTool(call.Name) {
+		return a.callOps(ctx, agentID, call)
 	}
 	if pipeline.IsOrchestrationTool(call.Name) {
 		svc := &team.Service{Store: a.rt.Store, Chat: a.rt.chatText}
@@ -627,6 +745,15 @@ func (a runtimeTools) Call(ctx context.Context, agentID string, call llm.ToolCal
 		}
 		out.Trace.Status = "ok"
 		return out, nil
+	}
+	if pipeline.IsSkillTool(call.Name) {
+		tid := store.DefaultTenant
+		if a.rt.Store != nil && agentID != "" {
+			if ag, err := a.rt.Store.GetAgent(agentID); err == nil && ag != nil {
+				tid = store.NormalizeTenant(ag.TenantID)
+			}
+		}
+		ctx = skill.WithTenant(ctx, tid)
 	}
 	conn, tool := pipeline.ResolveCall(call)
 	ctx = WithCallMeta(ctx, agentID, "", "agent:"+agentID)
@@ -656,6 +783,73 @@ func (a runtimeTools) Call(ctx context.Context, agentID string, call llm.ToolCal
 		a.rt.Store.RecordToolUse(agentID, pipeline.AdvertiseName(conn, tool), failed)
 	}
 	return out, err
+}
+
+// SessionsSendTimeout bounds a background turn started by sessions_send.
+const SessionsSendTimeout = 5 * time.Minute
+
+type sessionsSendKey struct{}
+
+// startedBySessionsSend reports a turn that sessions_send started.
+func startedBySessionsSend(ctx context.Context) bool {
+	v, _ := ctx.Value(sessionsSendKey{}).(bool)
+	return v
+}
+
+// callOps runs cron / session_status / sessions_send for agentID. The tenant
+// comes from the agent row, the caller session from the turn.
+func (a runtimeTools) callOps(ctx context.Context, agentID string, call llm.ToolCall) (pipeline.CallOutcome, error) {
+	tid := store.DefaultTenant
+	if a.rt.Store != nil && agentID != "" {
+		if ag, err := a.rt.Store.GetAgent(agentID); err == nil && ag != nil {
+			tid = store.NormalizeTenant(ag.TenantID)
+		}
+	}
+	rt := a.rt
+	env := pipeline.OpsEnv{
+		Store:           rt.Store,
+		Tenant:          tid,
+		AgentID:         agentID,
+		CallerSessionID: callMetaFrom(ctx).SessionID,
+		Nested:          startedBySessionsSend(ctx),
+		FromCron:        cron.JobFrom(ctx) != "",
+		Send: func(sessionID, message string) error {
+			// The target turn runs on its own clock: the calling turn must not
+			// wait on it, and must not cancel it by finishing first.
+			go func() {
+				bg, cancel := context.WithTimeout(context.WithValue(context.Background(), sessionsSendKey{}, true), SessionsSendTimeout)
+				defer cancel()
+				_, _ = rt.Chat(bg, sessionID, message)
+			}()
+			return nil
+		},
+	}
+	if fire := rt.CronFire; fire != nil {
+		env.RunCron = func(job *store.CronJob) error { return cron.StartJob(rt.Store, job, fire) }
+	}
+	var body string
+	var err error
+	if rt.Store == nil {
+		err = errors.New("store required")
+	} else {
+		body, err = pipeline.DispatchOpsTool(env, call)
+	}
+	failed := err != nil
+	if rt.Store != nil {
+		rt.Store.RecordToolUse(agentID, call.Name, failed)
+	}
+	out := pipeline.CallOutcome{Content: body}
+	out.Trace.Tool = call.Name
+	if failed {
+		out.Trace.Status = "error"
+		out.Trace.Error = err.Error()
+		if out.Content == "" {
+			out.Content = err.Error()
+		}
+		return out, err
+	}
+	out.Trace.Status = "ok"
+	return out, nil
 }
 
 func (rt *Runtime) chatText(ctx context.Context, sessionID, message string) (string, error) {

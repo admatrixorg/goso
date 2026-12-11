@@ -1,0 +1,21 @@
+{
+  "listen": ":18800",
+  "crm_base_url": "https://zagent.admatrix.vn",
+  "crm_secret": "REPLACE_WITH_ORG_KEY",
+  "default_responder": "goclaw",
+  "responders": {
+    "REPLACE_WITH_ACCOUNT_ID": "goso"
+  },
+  "subscribers": [
+    {
+      "name": "goclaw",
+      "url": "http://goclaw:18790/zcrm/events",
+      "secret": "REPLACE_WITH_GOCLAW_KEY"
+    },
+    {
+      "name": "goso",
+      "url": "http://goso:8080/api/channels/zalo-personal/bridge",
+      "secret": "REPLACE_WITH_GOSO_BRIDGE_KEY"
+    }
+  ]
+}
