@@ -968,6 +968,24 @@ window.KANBAN_DATA = {
       "group_label": "Gộp trong 7 ngày",
       "next_step": "Hub đã vào main; T01 SPEC 190 = đưa hub lên VPS 2",
       "note": "SPEC 189"
+    },
+    {
+      "id": "#200",
+      "title": "fix(auth): refuse login without an active tenant",
+      "column": "done",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/200",
+      "kind": "pr",
+      "stream": "sua-loi",
+      "spec": "",
+      "head": "fix/login-tenant-gate",
+      "mergeable": "MERGED",
+      "status": "Đã lên prod 28/12, cả hai gateway",
+      "bottleneck": false,
+      "group": "tuan",
+      "group_label": "Gộp trong 7 ngày",
+      "next_step": "",
+      "note": "Đăng nhập: không thuộc tổ chức đang mở nào thì từ chối"
     }
   ]
 };

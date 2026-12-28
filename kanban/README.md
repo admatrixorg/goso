@@ -25,7 +25,7 @@ flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
   DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
-  REVIEW --> DONE["Done\n45 thẻ"]
+  REVIEW --> DONE["Done\n46 thẻ"]
   BLOCKED --> DONE
   style REVIEW fill:#fff7ed,stroke:#d97706,stroke-width:2px
   style BLOCKED fill:#fff1f2,stroke:#e11d48
@@ -43,7 +43,7 @@ flowchart LR
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
-<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>45</sub></th>
+<th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>46</sub></th>
 </tr>
 </thead>
 <tbody>
@@ -111,6 +111,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/172">#172</a></strong> · SPEC SPEC 188<br>feat(zcrm): cầu ZaloCRM v2 — chống trùng, media qua kho CRM, lease bền, smoke + MCP (SPEC 188)<br><sub>admatrixmdp · đã gộp (squash) — cầu ZaloCRM v2 + handshake MCP · MERGEABLE · <code>feat/188-zcrm-bridge-v2</code></sub></p>
 <p><sub><strong>Gộp trong 7 ngày</strong></sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/173">#173</a></strong> · SPEC SPEC 189<br>feat(zcrm-hub): fan-out nhiều brain — mở rộng thay vì thay thế GoClaw (SPEC 189)<br><sub>admatrixmdp · gộp 07/12 (87b8448) — squash admin, CI xanh · MERGED · <code>feat/189-zcrm-hub</code></sub><br><sub>➡️ Hub đã vào main; T01 SPEC 190 = đưa hub lên VPS 2</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/200">#200</a></strong><br>fix(auth): refuse login without an active tenant<br><sub>admatrixmdp · Đã lên prod 28/12, cả hai gateway · MERGED · <code>fix/login-tenant-gate</code></sub></p>
 </td>
 </tr>
 </tbody>
