@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -27,6 +28,9 @@ type loginTenantEnv struct {
 func newLoginTenantEnv(t *testing.T) *loginTenantEnv {
 	t.Helper()
 	loginResetFailsForTest()
+	loginRateMu.Lock()
+	loginRates = map[string][]time.Time{}
+	loginRateMu.Unlock()
 	t.Setenv("GOSO_ADMIN_TOKEN", "admin-token")
 	for _, k := range []string{
 		"GOSO_LOGIN_EMAIL", "GOSO_LOGIN_PASSWORD", "GOSO_LOGIN_USER_ID",
@@ -180,9 +184,13 @@ func TestAuthLoginConfiguredOperatorNeedsNoMembership(t *testing.T) {
 	t.Setenv("GOSO_LOGIN_USER_ID", "owner")
 	t.Setenv("GOSO_LOGIN_EMAIL_2", "second@ops.test")
 	t.Setenv("GOSO_LOGIN_PASSWORD_2", "second-pass")
+	t.Setenv("GOSO_LOGIN_EMAIL_3", "third@ops.test")
+	t.Setenv("GOSO_LOGIN_PASSWORD_3", "third-pass")
 	e.tenant(t, "closed", tenant.StatusDeactivated, map[string]string{"second@ops.test": tenant.RoleViewer})
 	e.wantTenant(t, "admin@ops.test", "ops-pass", "master", tenant.RoleOwner)
+	e.wantTenant(t, "admin", "ops-pass", "master", tenant.RoleOwner)
 	e.wantTenant(t, "second@ops.test", "second-pass", "master", tenant.RoleOwner)
+	e.wantTenant(t, "third@ops.test", "third-pass", "master", tenant.RoleOwner)
 }
 
 // A stored account that reuses an operator email signs in with its own
