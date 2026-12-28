@@ -967,6 +967,24 @@
       "group_label": "Gộp trong 7 ngày",
       "next_step": "Hub đã vào main; T01 SPEC 190 = đưa hub lên VPS 2",
       "note": "SPEC 189"
+    },
+    {
+      "id": "#200",
+      "title": "fix(auth): refuse login without an active tenant",
+      "column": "review",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/200",
+      "kind": "pr",
+      "stream": "sua-loi",
+      "spec": "",
+      "head": "fix/login-tenant-gate",
+      "mergeable": "MERGEABLE",
+      "status": "CI đang chạy, chờ PO duyệt deploy",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "PO duyệt rồi deploy cả hai gateway và thử lại trên bản đang chạy",
+      "note": "Đăng nhập: không thuộc tổ chức đang mở nào thì từ chối"
     }
   ]
 }
