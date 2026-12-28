@@ -4,6 +4,10 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 
 ## [Unreleased]
 
+### Security
+
+- Login no longer grants the master tenant to a stored account without a membership, and no longer signs a user in to a deactivated tenant. An account with no active tenant gets 403; one that also belongs to an active tenant lands there. Accounts configured with `GOSO_LOGIN_EMAIL*` still sign in to the master tenant without a membership.
+
 ### Changed
 
 - Provider calls now have a two-tier failover: when the primary provider:model fails with a retryable error (429/5xx/network) or an auth/billing error, the same provider is retried with `GOSO_LLM_FALLBACK_MODEL`; a per-target cooldown skips a target that just failed. Streaming does not switch after the first delta. T6.1 / SPEC 187.

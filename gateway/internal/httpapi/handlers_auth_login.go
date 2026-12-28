@@ -85,17 +85,18 @@ func configuredLoginAccounts() []loginAccount {
 	return out
 }
 
-// loginTenantFor picks the tenant a signed-in user works in: an owner
-// membership first, then any membership. Falls back to the master tenant.
-func loginTenantFor(email, userID string) loginTenant {
+// loginTenantFor picks the active tenant a signed-in user works in: an owner
+// membership first, then any membership. It reports false when the user
+// belongs to no active tenant; the caller must then refuse the login.
+func loginTenantFor(email, userID string) (loginTenant, bool) {
 	reg := tenant.DefaultRegistry()
 	if reg == nil {
-		return loginTenant{ID: "master", Slug: "master", Name: "Master", Role: tenant.RoleOwner}
+		return loginTenant{}, false
 	}
 	var fallback *loginTenant
 	for _, t := range reg.List("") {
 		row, gerr := reg.Get(t.ID)
-		if gerr != nil {
+		if gerr != nil || row.Status != tenant.StatusActive {
 			continue
 		}
 		for _, m := range row.Members {
@@ -104,7 +105,7 @@ func loginTenantFor(email, userID string) loginTenant {
 			}
 			candidate := loginTenant{ID: row.ID, Slug: row.ID, Name: row.Name, Role: m.Role}
 			if m.Role == tenant.RoleOwner {
-				return candidate
+				return candidate, true
 			}
 			if fallback == nil {
 				c := candidate
@@ -113,7 +114,17 @@ func loginTenantFor(email, userID string) loginTenant {
 		}
 	}
 	if fallback != nil {
-		return *fallback
+		return *fallback, true
+	}
+	return loginTenant{}, false
+}
+
+// operatorTenantFor is loginTenantFor for accounts configured through the
+// environment. They run the gateway and need no membership, so they fall back
+// to the master tenant. Never use it for accounts held in the store.
+func operatorTenantFor(acc loginAccount) loginTenant {
+	if tn, ok := loginTenantFor(acc.email, acc.id); ok {
+		return tn
 	}
 	return loginTenant{ID: "master", Slug: "master", Name: "Master", Role: tenant.RoleOwner}
 }
@@ -232,7 +243,11 @@ func handleAuthLogin(st store.StoreIface) http.HandlerFunc {
 				}
 				_ = users.ResetAuthUserFailure(u.ID)
 				loginClearFail(email)
-				membership := loginTenantFor(u.Email, u.ID)
+				membership, ok := loginTenantFor(u.Email, u.ID)
+				if !ok {
+					writeErr(w, http.StatusForbidden, "account has no active organization")
+					return
+				}
 				writeJSON(w, http.StatusOK, loginResponse{
 					AccessToken: issueToken(st, u.ID, u.Email, membership),
 					TokenType:   "bearer",
@@ -248,7 +263,7 @@ func handleAuthLogin(st store.StoreIface) http.HandlerFunc {
 			if email == acc.email || email == strings.Split(acc.email, "@")[0] {
 				if security.Equal(pass, acc.pass) {
 					loginClearFail(email)
-					membership := loginTenantFor(acc.email, acc.id)
+					membership := operatorTenantFor(acc)
 					writeJSON(w, http.StatusOK, loginResponse{
 						AccessToken: issueToken(st, acc.id, acc.email, membership),
 						TokenType:   "bearer",

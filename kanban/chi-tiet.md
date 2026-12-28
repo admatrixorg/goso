@@ -23,7 +23,7 @@
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`46`)
+## 5. ✅ Done (`47`)
 - **[#38](https://github.com/admatrixorg/goso/pull/38)** docs: Memory v3 specs 153–169 (MQG-229) (SPEC MQG-229, `cursor/memory-v3-specs-153-169-ff9f`, `MERGEABLE`, giữ 153–154 của main (đã làm ở #39, #41, #44); thêm spec 155–169) — *Owner: admatrixmdp* — ➡️ Rebase lên main rồi gộp (chỉ tài liệu)
 - **[#24](https://github.com/admatrixorg/goso/pull/24)** feat(bridge): score knowledge chunks with Jev before injection (`cursor/jev-knowledge-filter-f553`, `MERGEABLE`, đã cập nhật theo main 11/12; tắt mặc định (GOSO_JEV_ENABLED trống)) — *Owner: admatrixmdp* — ➡️ Chạy test bridge rồi gộp hoặc đóng
 - **[#23](https://github.com/admatrixorg/goso/pull/23)** fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss) (`fix/replycheck-customer-words`, `MERGEABLE`, đã cập nhật theo main 11/12, test replycheck + bridge xanh) — *Owner: admatrixmdp* — ➡️ Chạy test replycheck rồi gộp hoặc đóng
@@ -101,9 +101,11 @@
 - **[#172](https://github.com/admatrixorg/goso/pull/172)** feat(zcrm): cầu ZaloCRM v2 — chống trùng, media qua kho CRM, lease bền, smoke + MCP (SPEC 188) (SPEC SPEC 188, `feat/188-zcrm-bridge-v2`, `MERGEABLE`, đã gộp (squash) — cầu ZaloCRM v2 + handshake MCP) — *Owner: admatrixmdp*
   - CI verify xanh; SPEC 188 LOCKED; 10 commit trên nhánh
 
-**Gộp trong 7 ngày (`1`):**
+**Gộp trong 7 ngày (`2`):**
 - **[#173](https://github.com/admatrixorg/goso/pull/173)** feat(zcrm-hub): fan-out nhiều brain — mở rộng thay vì thay thế GoClaw (SPEC 189) (SPEC SPEC 189, `feat/189-zcrm-hub`, `MERGED`, gộp 07/12 (87b8448) — squash admin, CI xanh) — *Owner: admatrixmdp* — ➡️ Hub đã vào main; T01 SPEC 190 = đưa hub lên VPS 2
   - SPEC 189
+- **[#200](https://github.com/admatrixorg/goso/pull/200)** fix(auth): refuse login without an active tenant (`fix/login-tenant-gate`, `MERGED`, Đã lên prod 28/12, cả hai gateway) — *Owner: admatrixmdp*
+  - Đăng nhập: không thuộc tổ chức đang mở nào thì từ chối
 
 ## Bảng kiểm tra nhanh
 
@@ -159,3 +161,4 @@
 | [#171](https://github.com/admatrixorg/goso/pull/171) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t9.2-rollout-parity` |  | Gộp khi CI xanh; re-run parity sau 7 ngày + import GoClaw |
 | [#172](https://github.com/admatrixorg/goso/pull/172) | Done | admatrixmdp | Tính năng | đã gộp (squash) — cầu ZaloCRM v2 + handshake MCP | MERGEABLE | `feat/188-zcrm-bridge-v2` |  |  |
 | [#173](https://github.com/admatrixorg/goso/pull/173) | Done | admatrixmdp | Tính năng | gộp 07/12 (87b8448) — squash admin, CI xanh | MERGED | `feat/189-zcrm-hub` |  | Hub đã vào main; T01 SPEC 190 = đưa hub lên VPS 2 |
+| [#200](https://github.com/admatrixorg/goso/pull/200) | Done | admatrixmdp | Sửa lỗi | Đã lên prod 28/12, cả hai gateway | MERGED | `fix/login-tenant-gate` |  |  |
