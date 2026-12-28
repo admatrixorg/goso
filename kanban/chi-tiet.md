@@ -13,20 +13,18 @@
 - **[CHUYEN-GOSO](https://github.com/admatrixmdp/admatrix-process)** Chuyển dữ liệu GoClaw (Mac mini) sang Goso trên VPS 2 (bảng riêng ở admatrix-process) — *Owner: Lead* — ➡️ Xem tiến độ từng bước trên bảng admatrix-process; không chép thẻ sang đây
   - Issue #26 (tổng), #30 (kiểm VPS 2), #32 (nghiệm thu 9router, chờ anh Dat)
 
-## 3. 🔎 In Review (`5/4 — vượt WIP`) — ĐIỂM NGHẼN
+## 3. 🔎 In Review (`4/4`)
 - **[#38](https://github.com/admatrixorg/goso/pull/38)** docs: Memory v3 specs 153–169 (MQG-229) (SPEC MQG-229, `cursor/memory-v3-specs-153-169-ff9f`, `CONFLICTING`, xung đột với main, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Rebase lên main rồi gộp (chỉ tài liệu) ⚠️
 - **[#187](https://github.com/admatrixorg/goso/pull/187)** feat(store): verify độ phủ timestamptz + FK 7→11 trên prod (SPEC 190 T10 giai đoạn 2) (SPEC SPEC 190 T10, `feat/190-timestamptz-verify`, `UNKNOWN`, chờ CI — verify timestamptz) — *Owner: Lead* — ➡️ CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts
   - FK 7→11 đã áp prod
 - **[#174](https://github.com/admatrixorg/goso/pull/174)** docs(190): intent, spec, plan cho hai lớp cuối — việc thật + hệ sinh thái (SPEC SPEC 190, `docs/190-final-layers`, `UNKNOWN`, chờ review — 13 ticket Lớp A + Lớp B) — *Owner: Lead* — ➡️ Review graph + seam rồi gộp để mở đường implement
   - Chỉ tài liệu
 - **[#10](https://github.com/admatrixorg/goso/pull/10)** Trò chuyện: Project section above recent conversations (`cursor/chat-project-sidebar-a600`, đứng từ 12/11) — *Owner: admatrixmdp* — ➡️ Xem lại giao diện rồi gộp hoặc đóng ⚠️
-- **[#200](https://github.com/admatrixorg/goso/pull/200)** fix(auth): refuse login without an active tenant (`fix/login-tenant-gate`, `MERGEABLE`, CI đang chạy, chờ PO duyệt deploy) — *Owner: admatrixmdp* — ➡️ PO duyệt rồi deploy cả hai gateway và thử lại trên bản đang chạy
-  - Đăng nhập: không thuộc tổ chức đang mở nào thì từ chối
 
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
 
-## 5. ✅ Done (`45`)
+## 5. ✅ Done (`46`)
 - **[#24](https://github.com/admatrixorg/goso/pull/24)** feat(bridge): score knowledge chunks with Jev before injection (`cursor/jev-knowledge-filter-f553`, `MERGEABLE`, đã cập nhật theo main 11/12; tắt mặc định (GOSO_JEV_ENABLED trống)) — *Owner: admatrixmdp* — ➡️ Chạy test bridge rồi gộp hoặc đóng
 - **[#23](https://github.com/admatrixorg/goso/pull/23)** fix(replycheck): split SHOP FACTS from CUSTOMER WORDS (FM bugs: order-code false hold, customer voucher miss) (`fix/replycheck-customer-words`, `MERGEABLE`, đã cập nhật theo main 11/12, test replycheck + bridge xanh) — *Owner: admatrixmdp* — ➡️ Chạy test replycheck rồi gộp hoặc đóng
 
@@ -103,9 +101,11 @@
 - **[#172](https://github.com/admatrixorg/goso/pull/172)** feat(zcrm): cầu ZaloCRM v2 — chống trùng, media qua kho CRM, lease bền, smoke + MCP (SPEC 188) (SPEC SPEC 188, `feat/188-zcrm-bridge-v2`, `MERGEABLE`, đã gộp (squash) — cầu ZaloCRM v2 + handshake MCP) — *Owner: admatrixmdp*
   - CI verify xanh; SPEC 188 LOCKED; 10 commit trên nhánh
 
-**Gộp trong 7 ngày (`1`):**
+**Gộp trong 7 ngày (`2`):**
 - **[#173](https://github.com/admatrixorg/goso/pull/173)** feat(zcrm-hub): fan-out nhiều brain — mở rộng thay vì thay thế GoClaw (SPEC 189) (SPEC SPEC 189, `feat/189-zcrm-hub`, `MERGED`, gộp 07/12 (87b8448) — squash admin, CI xanh) — *Owner: admatrixmdp* — ➡️ Hub đã vào main; T01 SPEC 190 = đưa hub lên VPS 2
   - SPEC 189
+- **[#200](https://github.com/admatrixorg/goso/pull/200)** fix(auth): refuse login without an active tenant (`fix/login-tenant-gate`, `MERGED`, Đã lên prod 28/12, cả hai gateway) — *Owner: admatrixmdp*
+  - Đăng nhập: không thuộc tổ chức đang mở nào thì từ chối
 
 ## Bảng kiểm tra nhanh
 
@@ -116,7 +116,6 @@
 | [#187](https://github.com/admatrixorg/goso/pull/187) | In Review | Lead | Vận hành / CI | chờ CI — verify timestamptz | UNKNOWN | `feat/190-timestamptz-verify` |  | CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts |
 | [#174](https://github.com/admatrixorg/goso/pull/174) | In Review | Lead | Tài liệu / spec | chờ review — 13 ticket Lớp A + Lớp B | UNKNOWN | `docs/190-final-layers` |  | Review graph + seam rồi gộp để mở đường implement |
 | [#10](https://github.com/admatrixorg/goso/pull/10) | In Review | admatrixmdp | Tính năng | đứng từ 12/11 |  | `cursor/chat-project-sidebar-a600` | Có | Xem lại giao diện rồi gộp hoặc đóng |
-| [#200](https://github.com/admatrixorg/goso/pull/200) | In Review | admatrixmdp | Sửa lỗi | CI đang chạy, chờ PO duyệt deploy | MERGEABLE | `fix/login-tenant-gate` |  | PO duyệt rồi deploy cả hai gateway và thử lại trên bản đang chạy |
 | [#24](https://github.com/admatrixorg/goso/pull/24) | Done | admatrixmdp | Tính năng | đã cập nhật theo main 11/12; tắt mặc định (GOSO_JEV_ENABLED trống) | MERGEABLE | `cursor/jev-knowledge-filter-f553` |  | Chạy test bridge rồi gộp hoặc đóng |
 | [#23](https://github.com/admatrixorg/goso/pull/23) | Done | admatrixmdp | Sửa lỗi | đã cập nhật theo main 11/12, test replycheck + bridge xanh | MERGEABLE | `fix/replycheck-customer-words` |  | Chạy test replycheck rồi gộp hoặc đóng |
 | [#178](https://github.com/admatrixorg/goso/pull/178) | Done | Lead | Tính năng | gộp 07/12 (cebcead) | MERGED | `feat/190-skill-versions` |  |  |
@@ -162,3 +161,4 @@
 | [#171](https://github.com/admatrixorg/goso/pull/171) | Done | admatrixmdp | Tính năng | CI đang chạy, chờ gộp | UNKNOWN | `feat/187-t9.2-rollout-parity` |  | Gộp khi CI xanh; re-run parity sau 7 ngày + import GoClaw |
 | [#172](https://github.com/admatrixorg/goso/pull/172) | Done | admatrixmdp | Tính năng | đã gộp (squash) — cầu ZaloCRM v2 + handshake MCP | MERGEABLE | `feat/188-zcrm-bridge-v2` |  |  |
 | [#173](https://github.com/admatrixorg/goso/pull/173) | Done | admatrixmdp | Tính năng | gộp 07/12 (87b8448) — squash admin, CI xanh | MERGED | `feat/189-zcrm-hub` |  | Hub đã vào main; T01 SPEC 190 = đưa hub lên VPS 2 |
+| [#200](https://github.com/admatrixorg/goso/pull/200) | Done | admatrixmdp | Sửa lỗi | Đã lên prod 28/12, cả hai gateway | MERGED | `fix/login-tenant-gate` |  |  |
