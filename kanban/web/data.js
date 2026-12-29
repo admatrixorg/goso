@@ -1004,6 +1004,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "PO duyệt, rồi đưa lên cả hai gateway và thử lại",
       "note": "Quản trị viên một tổ chức không còn chạm được vào tổ chức khác"
+    },
+    {
+      "id": "#202",
+      "title": "fix(auth): keep gateway-wide surfaces to gateway operators",
+      "column": "review",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/202",
+      "kind": "pr",
+      "stream": "sua-loi",
+      "spec": "",
+      "head": "fix/gateway-wide-surfaces",
+      "mergeable": "",
+      "status": "Chờ PR 201, CI và PO duyệt",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp sau PR 201; PO duyệt rồi đưa lên cả hai gateway",
+      "note": "Trang và lệnh dùng chung cả gateway chỉ dành cho người vận hành"
     }
   ]
 };
