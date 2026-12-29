@@ -7,11 +7,16 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/mqglobal/goso/gateway/internal/auth"
+	"github.com/mqglobal/goso/gateway/internal/store"
 	"github.com/mqglobal/goso/gateway/internal/tenant"
 )
 
-func handleGoClawTenants(conn *websocket.Conn, req goclawReq, who *auth.Identity) error {
+func handleGoClawTenants(conn *websocket.Conn, st store.StoreIface, req goclawReq, who *auth.Identity) error {
 	reg := tenant.DefaultRegistry()
+	// Another gateway process may have changed the member lists.
+	if err := reg.Reload(); err != nil {
+		return writeGoClawErr(conn, req.ID, "UNAVAILABLE", "tenant registry unavailable")
+	}
 	switch req.Method {
 	case "tenants.list", "tenants.mine":
 		rows := make([]map[string]any, 0)
@@ -58,7 +63,7 @@ func handleGoClawTenants(conn *websocket.Conn, req goclawReq, who *auth.Identity
 	case "tenants.users.list":
 		return wsTenantUsersList(conn, reg, req, who)
 	case "tenants.users.add":
-		return wsTenantUsersAdd(conn, reg, req, who)
+		return wsTenantUsersAdd(conn, st, reg, req, who)
 	case "tenants.users.remove":
 		return wsTenantUsersRemove(conn, reg, req, who)
 	default:
@@ -68,17 +73,6 @@ func handleGoClawTenants(conn *websocket.Conn, req goclawReq, who *auth.Identity
 
 func isOwnerIdentity(who *auth.Identity) bool {
 	return who == nil || who.IsOwner()
-}
-
-// memberSubjectMatches reports the membership row that belongs to who.
-func memberSubjectMatches(who *auth.Identity, m tenant.Member) bool {
-	if who == nil {
-		return false
-	}
-	if strings.TrimSpace(who.Email) != "" && strings.EqualFold(m.Subject, who.Email) {
-		return true
-	}
-	return who.UserID != "" && m.Subject == who.UserID
 }
 
 // memberRole returns the signed-in user's role in a tenant, "owner" for an
@@ -93,10 +87,8 @@ func memberRole(who *auth.Identity, p tenant.Public) string {
 			p = row
 		}
 	}
-	for _, m := range p.Members {
-		if memberSubjectMatches(who, m) && strings.TrimSpace(m.Role) != "" {
-			return m.Role
-		}
+	if role := rosterRole(p, who.Email, who.UserID); role != "" {
+		return role
 	}
 	return "member"
 }
@@ -115,32 +107,20 @@ func tenantVisible(who *auth.Identity, tenantID string) bool {
 	if err != nil {
 		return false
 	}
-	for _, m := range row.Members {
-		if memberSubjectMatches(who, m) {
-			return true
-		}
-	}
-	return false
+	return rosterRole(row, who.Email, who.UserID) != ""
 }
 
-func canManageTenantUsers(who *auth.Identity, tenantID string) bool {
+// tenantRank is who's rank inside one tenant: 4 for a gateway operator or the
+// tenant's owner, 0 for someone the tenant does not list.
+func tenantRank(who *auth.Identity, reg *tenant.Registry, tenantID string) int {
 	if isOwnerIdentity(who) {
-		return true
-	}
-	reg := tenant.DefaultRegistry()
-	if reg == nil {
-		return false
+		return 4
 	}
 	row, err := reg.Get(tenantID)
-	if err != nil {
-		return false
+	if err != nil || row.Status != tenant.StatusActive {
+		return 0
 	}
-	for _, m := range row.Members {
-		if memberSubjectMatches(who, m) && (m.Role == tenant.RoleOwner || m.Role == tenant.RoleAdmin) {
-			return true
-		}
-	}
-	return false
+	return roleRank(rosterRole(row, who.Email, who.UserID))
 }
 
 func goclawTenantView(p tenant.Public, role string) map[string]any {
@@ -187,7 +167,7 @@ func wsTenantUsersList(conn *websocket.Conn, reg *tenant.Registry, req goclawReq
 	return writeGoClaw(conn, req.ID, map[string]any{"users": users})
 }
 
-func wsTenantUsersAdd(conn *websocket.Conn, reg *tenant.Registry, req goclawReq, who *auth.Identity) error {
+func wsTenantUsersAdd(conn *websocket.Conn, st store.StoreIface, reg *tenant.Registry, req goclawReq, who *auth.Identity) error {
 	var p struct {
 		TenantID string `json:"tenant_id"`
 		UserID   string `json:"user_id"`
@@ -197,12 +177,23 @@ func wsTenantUsersAdd(conn *websocket.Conn, reg *tenant.Registry, req goclawReq,
 	if reg == nil {
 		return writeGoClawErr(conn, req.ID, "UNAVAILABLE", "tenant registry unavailable")
 	}
-	if !canManageTenantUsers(who, p.TenantID) {
+	rank := tenantRank(who, reg, p.TenantID)
+	if rank < roleRank(tenant.RoleAdmin) {
 		return writeGoClawErr(conn, req.ID, "FORBIDDEN", "admin role required")
 	}
 	role := strings.ToLower(strings.TrimSpace(p.Role))
 	if role == "operator" {
 		role = tenant.RoleAdmin
+	}
+	if roleRank(role) > rank {
+		return writeGoClawErr(conn, req.ID, "FORBIDDEN", "cannot grant a role above your own")
+	}
+	if !isOwnerIdentity(who) {
+		scope := newUserScope(reg)
+		scope.signIn(*who)
+		if !scope.mayList(store.AuthUsers(st), p.UserID) {
+			return writeGoClawErr(conn, req.ID, "FORBIDDEN", "this person belongs to another tenant, or has an account you do not administer: ask a gateway operator to add them")
+		}
 	}
 	_, mem, err := reg.AddMember(p.TenantID, p.UserID, role)
 	if err != nil {
@@ -220,7 +211,8 @@ func wsTenantUsersRemove(conn *websocket.Conn, reg *tenant.Registry, req goclawR
 	if reg == nil {
 		return writeGoClawErr(conn, req.ID, "UNAVAILABLE", "tenant registry unavailable")
 	}
-	if !canManageTenantUsers(who, p.TenantID) {
+	rank := tenantRank(who, reg, p.TenantID)
+	if rank < roleRank(tenant.RoleAdmin) {
 		return writeGoClawErr(conn, req.ID, "FORBIDDEN", "admin role required")
 	}
 	row, err := reg.Get(p.TenantID)
@@ -230,6 +222,9 @@ func wsTenantUsersRemove(conn *websocket.Conn, reg *tenant.Registry, req goclawR
 	want := strings.TrimSpace(p.UserID)
 	for _, m := range row.Members {
 		if m.Subject == want || m.ID == want {
+			if roleRank(m.Role) > rank {
+				return writeGoClawErr(conn, req.ID, "FORBIDDEN", "cannot remove a role above your own")
+			}
 			if _, _, err := reg.RemoveMember(p.TenantID, m.ID, m.Subject); err != nil {
 				return writeGoClawErr(conn, req.ID, "INVALID", err.Error())
 			}

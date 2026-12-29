@@ -163,6 +163,53 @@ func (s *SQLiteStore) ListTenantRegistry() ([]TenantRegistryRow, error) {
 	return out, nil
 }
 
+// GetTenantRegistry reads one persisted tenant and its members. It returns
+// ErrNotFound when the tenant has no row.
+func (s *SQLiteStore) GetTenantRegistry(id string) (TenantRegistryRow, error) {
+	if s == nil || s.db == nil {
+		return TenantRegistryRow{}, &TenantRegistryFault{Op: "load", Class: "store"}
+	}
+	rows, err := s.db.Query(`SELECT id, name, status, master, created_at FROM tenant_registry WHERE id=?`, id)
+	if err != nil {
+		return TenantRegistryRow{}, tenantRegistryCause("load", err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return TenantRegistryRow{}, tenantRegistryCause("load", err)
+		}
+		return TenantRegistryRow{}, ErrNotFound
+	}
+	out, err := scanTenantRegistry(rows)
+	if err != nil {
+		return TenantRegistryRow{}, err
+	}
+	if err := rows.Close(); err != nil {
+		return TenantRegistryRow{}, tenantRegistryCause("load", err)
+	}
+	members, err := s.db.Query(`SELECT id, subject, role, created_at, pos
+		FROM tenant_registry_members WHERE tenant_id=? ORDER BY pos, id`, id)
+	if err != nil {
+		return TenantRegistryRow{}, tenantRegistryCause("load", err)
+	}
+	defer members.Close()
+	for members.Next() {
+		var mem TenantRegistryMember
+		var created string
+		if err := members.Scan(&mem.ID, &mem.Subject, &mem.Role, &created, &mem.Pos); err != nil {
+			return TenantRegistryRow{}, tenantRegistryCause("load", err)
+		}
+		if mem.CreatedAt, err = parseTenantRegistryTime(created); err != nil {
+			return TenantRegistryRow{}, err
+		}
+		out.Members = append(out.Members, mem)
+	}
+	if err := members.Err(); err != nil {
+		return TenantRegistryRow{}, tenantRegistryCause("load", err)
+	}
+	return out, nil
+}
+
 // PutTenantRegistry inserts or replaces one tenant and its full member list
 // in one transaction. A failure leaves the previous rows in place.
 func (s *SQLiteStore) PutTenantRegistry(row TenantRegistryRow) error {

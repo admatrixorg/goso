@@ -30,6 +30,15 @@ func roleRank(role string) int {
 	}
 }
 
+// identityRank is the capability of a signed-in user. Only a gateway operator
+// reaches the top rank; the owner of a tenant administers that tenant.
+func identityRank(who auth.Identity) int {
+	if who.IsOwner() {
+		return 4
+	}
+	return min(roleRank(who.Role), 3)
+}
+
 // callerRank returns the caller's capability. A request with no session
 // identity is the operator token and keeps full access.
 func callerRank(r *http.Request) (rank int, ok bool) {
@@ -37,10 +46,7 @@ func callerRank(r *http.Request) (rank int, ok bool) {
 	if !has {
 		return 4, false
 	}
-	if id.IsOwner() {
-		return 4, true
-	}
-	return roleRank(id.Role), true
+	return identityRank(id), true
 }
 
 // requiredRank maps a mutating request to the role it needs. Read requests
@@ -111,8 +117,5 @@ func wsRequiredRank(method string) int {
 
 // wsAuthorize reports whether the signed-in identity may call method.
 func wsAuthorize(method string, who *auth.Identity) bool {
-	if who == nil || who.IsOwner() {
-		return true
-	}
-	return roleRank(who.Role) >= wsRequiredRank(method)
+	return who == nil || identityRank(*who) >= wsRequiredRank(method)
 }

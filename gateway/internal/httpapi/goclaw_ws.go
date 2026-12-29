@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -64,6 +65,9 @@ func writeGoClawRes(target any, res goclawRes) error {
 	}
 }
 
+// errWSSessionEnded closes a connection whose session is no longer valid.
+var errWSSessionEnded = errors.New("session ended")
+
 func handleGoClawReq(ctx context.Context, conn *websocket.Conn, w *wsWriter, st store.StoreIface, provider llm.Provider, rt *agent.Runtime, hub *runhub.Hub, raw []byte, authed bool, state *wsConnState) (bool, error) {
 	var req goclawReq
 	if err := json.Unmarshal(raw, &req); err != nil {
@@ -71,6 +75,14 @@ func handleGoClawReq(ctx context.Context, conn *websocket.Conn, w *wsWriter, st 
 	}
 	if req.Method != "connect" && !authed {
 		return false, writeGoClawErr(conn, req.ID, "UNAUTHORIZED", "connect first")
+	}
+	if req.Method != "connect" && state != nil && state.Token != "" {
+		who, ok := SessionIdentity(st, state.Token)
+		if !ok {
+			_ = writeGoClawErr(conn, req.ID, "UNAUTHORIZED", "session ended")
+			return false, errWSSessionEnded
+		}
+		state.Identity = &who
 	}
 	if req.Method != "connect" && state != nil && !wsAuthorize(req.Method, state.Identity) {
 		return authed, writeGoClawErr(conn, req.ID, "FORBIDDEN", "role does not allow this action")
@@ -85,19 +97,16 @@ func handleGoClawReq(ctx context.Context, conn *websocket.Conn, w *wsWriter, st 
 		admin := strings.TrimSpace(os.Getenv("GOSO_ADMIN_TOKEN"))
 		token := strings.TrimSpace(p.Token)
 		var who auth.Identity
+		session := ""
 		switch {
 		case admin != "" && subtle.ConstantTimeCompare([]byte(admin), []byte(token)) == 1:
 			who = auth.Identity{UserID: "system", Role: tenant.RoleOwner, TenantID: tenant.Default, Owner: true}
 		case token != "":
-			sessions := store.AuthSessions(st)
-			if sessions == nil {
+			var ok bool
+			if who, ok = SessionIdentity(st, token); !ok {
 				return false, writeGoClawErr(conn, req.ID, "UNAUTHORIZED", "invalid token")
 			}
-			sess, serr := sessions.LookupAuthSession(token)
-			if serr != nil || sess == nil {
-				return false, writeGoClawErr(conn, req.ID, "UNAUTHORIZED", "invalid token")
-			}
-			who = auth.Identity{UserID: sess.UserID, Email: sess.Email, TenantID: sess.TenantID, Role: sess.Role, Owner: strings.EqualFold(sess.Role, "owner")}
+			session = token
 		default:
 			if security.Production() {
 				return false, writeGoClawErr(conn, req.ID, "UNAUTHORIZED", "invalid token")
@@ -106,6 +115,7 @@ func handleGoClawReq(ctx context.Context, conn *websocket.Conn, w *wsWriter, st 
 		}
 		if state != nil {
 			state.Identity = &who
+			state.Token = session
 		}
 		name := "GOSO"
 		if reg := tenant.DefaultRegistry(); reg != nil {
@@ -119,7 +129,7 @@ func handleGoClawReq(ctx context.Context, conn *websocket.Conn, w *wsWriter, st 
 			"server": map[string]any{"name": "goso-gateway", "version": "0.1.0"},
 		})
 	case "tenants.mine", "tenants.list", "tenants.get", "tenants.create", "tenants.users.list", "tenants.users.add", "tenants.users.remove":
-		return authed, handleGoClawTenants(conn, req, state.Identity)
+		return authed, handleGoClawTenants(conn, st, req, state.Identity)
 	case "health":
 		return authed, writeGoClaw(conn, req.ID, map[string]any{"status": "ok", "version": "0.1.0", "uptime": 0, "database": "sqlite"})
 	case "status":

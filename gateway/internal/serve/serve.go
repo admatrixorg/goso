@@ -469,20 +469,5 @@ func ChannelTurnRunner(rt *agent.Runtime) channel.TurnRunner {
 type sessionGate struct{ st store.StoreIface }
 
 func (g sessionGate) Accept(token string) (auth.Identity, bool) {
-	token = strings.TrimSpace(token)
-	if token == "" {
-		return auth.Identity{}, false
-	}
-	sessions := store.AuthSessions(g.st)
-	if sessions == nil {
-		return auth.Identity{}, false
-	}
-	sess, err := sessions.LookupAuthSession(token)
-	if err != nil || sess == nil {
-		return auth.Identity{}, false
-	}
-	return auth.Identity{
-		UserID: sess.UserID, Email: sess.Email, TenantID: sess.TenantID,
-		Role: sess.Role, Owner: strings.EqualFold(sess.Role, "owner"),
-	}, true
+	return httpapi.SessionIdentity(g.st, token)
 }

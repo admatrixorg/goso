@@ -335,6 +335,9 @@ func (r *Registry) Create(slug, name string) (Public, error) {
 	slug = store.NormalizeTenant(slug)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := r.catchUp("create"); err != nil {
+		return Public{}, err
+	}
 	if len(r.rows) >= maxTenants {
 		return Public{}, ErrCap
 	}
@@ -372,6 +375,9 @@ func (r *Registry) SetStatus(id, status, confirm string) (Public, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := r.catchUp("status"); err != nil {
+		return Public{}, err
+	}
 	rec := r.rows[id]
 	if rec == nil {
 		return Public{}, ErrNotFound
@@ -421,6 +427,9 @@ func (r *Registry) AddMember(id, subject, role string) (Public, Member, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := r.catchUp("member_add"); err != nil {
+		return Public{}, Member{}, err
+	}
 	rec := r.rows[id]
 	if rec == nil {
 		return Public{}, Member{}, ErrNotFound
@@ -429,7 +438,7 @@ func (r *Registry) AddMember(id, subject, role string) (Public, Member, error) {
 		return Public{}, Member{}, ErrMemberCap
 	}
 	for _, m := range rec.Members {
-		if strings.EqualFold(m.Subject, subject) {
+		if SameSubject(m.Subject, subject) {
 			return Public{}, Member{}, ErrMemberExists
 		}
 	}
@@ -459,6 +468,9 @@ func (r *Registry) SetMemberRole(id, memberID, role string) (Public, Member, err
 	memberID = strings.TrimSpace(memberID)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := r.catchUp("member_role"); err != nil {
+		return Public{}, Member{}, err
+	}
 	rec := r.rows[id]
 	if rec == nil {
 		return Public{}, Member{}, ErrNotFound
@@ -490,6 +502,9 @@ func (r *Registry) RemoveMember(id, memberID, confirm string) (Public, Member, e
 	memberID = strings.TrimSpace(memberID)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err := r.catchUp("member_remove"); err != nil {
+		return Public{}, Member{}, err
+	}
 	rec := r.rows[id]
 	if rec == nil {
 		return Public{}, Member{}, ErrNotFound
@@ -514,6 +529,66 @@ func (r *Registry) RemoveMember(id, memberID, confirm string) (Public, Member, e
 		return rec.public(true), removed, nil
 	}
 	return Public{}, Member{}, ErrNotFound
+}
+
+// RenameSubject moves every membership of one subject to another, keeping the
+// roles. It refuses when a tenant already lists the new subject, and puts back
+// what it changed when a write fails.
+func (r *Registry) RenameSubject(from, to string) error {
+	if r == nil {
+		return nil
+	}
+	to = clip(to, maxSubject)
+	if looksSecret(to) {
+		return ErrSecret
+	}
+	if !subjectOK(to) {
+		return ErrSubject
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.catchUp("member_rename"); err != nil {
+		return err
+	}
+	var changed []*record
+	for _, rec := range r.rows {
+		at, taken := -1, false
+		for i, m := range rec.Members {
+			if SameSubject(m.Subject, from) {
+				at = i
+			} else if SameSubject(m.Subject, to) {
+				taken = true
+			}
+		}
+		if at < 0 {
+			continue
+		}
+		if taken {
+			return ErrMemberExists
+		}
+		next := cloneRecord(rec)
+		next.Members[at].Subject = to
+		changed = append(changed, next)
+	}
+	for i, next := range changed {
+		if err := r.persist("member_rename", next); err != nil {
+			for _, done := range changed[:i] {
+				_ = r.persist("member_rename", r.rows[done.ID])
+			}
+			return err
+		}
+	}
+	for _, next := range changed {
+		r.rows[next.ID] = next
+	}
+	return nil
+}
+
+// SameSubject reports two spellings of one subject. Only letter case may
+// differ: accounts are stored in lower case, and a wider folding would let a
+// look-alike address use someone else's membership.
+func SameSubject(a, b string) bool {
+	return strings.ToLower(a) == strings.ToLower(b)
 }
 
 func subjectOK(s string) bool {

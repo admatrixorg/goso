@@ -7,6 +7,16 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
 ### Security
 
 - Login no longer grants the master tenant to a stored account without a membership, and no longer signs a user in to a deactivated tenant. An account with no active tenant gets 403; one that also belongs to an active tenant lands there. Accounts configured with `GOSO_LOGIN_EMAIL*` still sign in to the master tenant without a membership.
+- Tenant permissions are now enforced on user accounts and sessions:
+  - `/api/users` and `/api/users/{id}` only show and change accounts of tenants the caller administers; nobody can create, edit or grant a role above their own, over HTTP or `tenants.users.*`.
+  - Owning a tenant no longer grants gateway-wide access. Only the admin token, the accounts configured with `GOSO_LOGIN_EMAIL*` and owners of the `default`/`master` tenant have it.
+  - An open session ends as soon as its account is suspended or deleted, its tenant is deactivated, or its membership is removed, including on an open WebSocket.
+  - Login returns 503 when a stored account's session cannot be saved; it used to return the gateway admin token.
+  - An account cannot take the address of a configured operator, and a stored account with that address no longer blocks the operator's login.
+  - `tenants.users.add`: only a gateway operator, or someone who administers every tenant the person belongs to, can add a person who already has an account.
+  - An API key without the `admin` scope can no longer change accounts through `/users`.
+  - Changing the email of an account moves its memberships to the new address.
+  - A tenant change re-reads the stored registry first, so two gateways on one database no longer undo each other's changes.
 
 ### Changed
 

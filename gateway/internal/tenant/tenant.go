@@ -18,6 +18,16 @@ const Header = "X-Goso-Tenant"
 // Default is store.DefaultTenant ("default").
 const Default = store.DefaultTenant
 
+// Operators is the tenant the gateway operators sign in to.
+const Operators = "master"
+
+// IsSystem reports a tenant whose owners run the whole gateway. The owner of
+// any other tenant owns only that tenant.
+func IsSystem(id string) bool {
+	id = store.NormalizeTenant(id)
+	return id == Default || id == Operators
+}
+
 // Enabled reports GOSO_MULTI_TENANT=1/true/yes/on.
 func Enabled() bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("GOSO_MULTI_TENANT"))) {

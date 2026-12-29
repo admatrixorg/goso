@@ -150,7 +150,10 @@ func RegisterWS(mux *http.ServeMux, st store.StoreIface, provider llm.Provider, 
 
 func jsonRaw(s string) json.RawMessage { return json.RawMessage(s) }
 
-// wsConnState is per-connection state. Identity is set by connect.
+// wsConnState is per-connection state, set by connect. Token is the session
+// token, kept so every later request checks the session again; it is empty for
+// the admin token.
 type wsConnState struct {
 	Identity *auth.Identity
+	Token    string
 }
