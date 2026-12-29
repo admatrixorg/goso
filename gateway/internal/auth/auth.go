@@ -321,10 +321,11 @@ func privilegedWrite(path string) bool {
 }
 
 // gatewayWide paths see or change every tenant at once (all keys, all
-// tenants, packages, backup/restore, pairing). A key issued for a customer
-// tenant never reaches them, whatever its scopes.
+// tenants, packages, backup/restore, pairing, server logs, runtime config). A
+// key issued for a customer tenant never reaches them, whatever its scopes.
 func gatewayWide(path string) bool {
-	return privilegedWrite(path) || pairingWritePath(path)
+	return privilegedWrite(path) || pairingWritePath(path) ||
+		hasPathPrefix(path, "/api/logs", "/v1/logs", "/api/config", "/v1/config")
 }
 
 func pairingWritePath(path string) bool {

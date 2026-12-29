@@ -12,24 +12,26 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
-func handleGoClawExtra(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+// handleGoClawExtra serves files, cron and channel status. tid is the tenant the
+// caller is limited to; empty means an operator, who sees every tenant.
+func handleGoClawExtra(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	switch req.Method {
 	case "agents.files.list":
-		return wsFilesList(conn, st, req)
+		return wsFilesList(conn, st, req, tid)
 	case "agents.files.get":
-		return wsFilesGet(conn, st, req)
+		return wsFilesGet(conn, st, req, tid)
 	case "agents.files.set":
-		return wsFilesSet(conn, st, req)
+		return wsFilesSet(conn, st, req, tid)
 	case "cron.list":
-		return wsCronList(conn, st, req)
+		return wsCronList(conn, st, req, tid)
 	case "cron.create":
-		return wsCronCreate(conn, st, req)
+		return wsCronCreate(conn, st, req, tid)
 	case "cron.toggle":
-		return wsCronToggle(conn, st, req)
+		return wsCronToggle(conn, st, req, tid)
 	case "cron.delete":
-		return wsCronDelete(conn, st, req)
+		return wsCronDelete(conn, st, req, tid)
 	case "cron.run":
-		return wsCronRun(conn, st, req)
+		return wsCronRun(conn, st, req, tid)
 	case "cron.runs":
 		var p struct {
 			JobID  string `json:"jobId"`
@@ -43,7 +45,7 @@ func handleGoClawExtra(conn *websocket.Conn, st store.StoreIface, req goclawReq)
 		if id == "" {
 			return writeGoClawErr(conn, req.ID, "INVALID_REQUEST", "jobId is required")
 		}
-		j, err := st.GetCronJob(id)
+		j, err := wsCronJob(st, id, tid)
 		if err != nil || j == nil {
 			return writeGoClawErr(conn, req.ID, "NOT_FOUND", "cron job not found")
 		}
@@ -57,7 +59,7 @@ func handleGoClawExtra(conn *websocket.Conn, st store.StoreIface, req goclawReq)
 		}
 		return writeGoClaw(conn, req.ID, map[string]any{"entries": logs, "total": len(logs)})
 	case "channels.status":
-		return wsChannelsStatus(conn, st, req)
+		return wsChannelsStatus(conn, st, req, tid)
 	case "heartbeat.get":
 		return writeGoClaw(conn, req.ID, map[string]any{"heartbeat": nil})
 	case "heartbeat.set", "heartbeat.toggle", "heartbeat.test", "heartbeat.checklist.set":
@@ -79,13 +81,15 @@ func handleGoClawExtra(conn *websocket.Conn, st store.StoreIface, req goclawReq)
 	}
 }
 
-func wsFindAgent(st store.StoreIface, id string) *store.Agent {
+// wsFindAgent looks an agent up by ID or key among those of tid, or among all of
+// them when tid is empty. Two tenants may use the same key.
+func wsFindAgent(st store.StoreIface, id, tid string) *store.Agent {
 	id = strings.TrimSpace(id)
 	if st == nil || id == "" {
 		return nil
 	}
 	for _, a := range st.ListAgents() {
-		if a == nil {
+		if a == nil || (tid != "" && !store.SameTenant(a.TenantID, tid)) {
 			continue
 		}
 		if a.ID == id || a.AgentKey == id {
@@ -95,12 +99,12 @@ func wsFindAgent(st store.StoreIface, id string) *store.Agent {
 	return nil
 }
 
-func wsFilesList(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsFilesList(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		AgentID string `json:"agentId"`
 	}
 	_ = json.Unmarshal(req.Params, &p)
-	ag := wsFindAgent(st, p.AgentID)
+	ag := wsFindAgent(st, p.AgentID, tid)
 	files := []map[string]any{}
 	if ag != nil && st != nil {
 		listed, err := st.ListContextFiles(ag.TenantID, store.ContextScopeAgent, ag.ID)
@@ -122,13 +126,13 @@ func wsFilesList(conn *websocket.Conn, st store.StoreIface, req goclawReq) error
 	return writeGoClaw(conn, req.ID, map[string]any{"files": files})
 }
 
-func wsFilesGet(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsFilesGet(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		AgentID string `json:"agentId"`
 		Name    string `json:"name"`
 	}
 	_ = json.Unmarshal(req.Params, &p)
-	ag := wsFindAgent(st, p.AgentID)
+	ag := wsFindAgent(st, p.AgentID, tid)
 	if ag == nil || st == nil {
 		return writeGoClaw(conn, req.ID, map[string]any{"file": map[string]any{"name": p.Name, "missing": true, "size": 0}})
 	}
@@ -144,14 +148,14 @@ func wsFilesGet(conn *websocket.Conn, st store.StoreIface, req goclawReq) error 
 	}})
 }
 
-func wsFilesSet(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsFilesSet(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		AgentID string `json:"agentId"`
 		Name    string `json:"name"`
 		Content string `json:"content"`
 	}
 	_ = json.Unmarshal(req.Params, &p)
-	ag := wsFindAgent(st, p.AgentID)
+	ag := wsFindAgent(st, p.AgentID, tid)
 	if ag == nil || st == nil {
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "agent not found")
 	}
@@ -191,17 +195,30 @@ func wsCronUI(j *store.CronJob) map[string]any {
 	return out
 }
 
-func wsCronList(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+// wsCronJob returns a job the caller may reach: any job for an operator (empty
+// tid), else only a job of tid.
+func wsCronJob(st store.StoreIface, id, tid string) (*store.CronJob, error) {
+	if tid == "" {
+		return st.GetCronJob(id)
+	}
+	return cronJobVisible(st, id, tid)
+}
+
+func wsCronList(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	jobs := []map[string]any{}
 	if st != nil {
-		for _, j := range st.ListCronJobs() {
+		list := st.ListCronJobs
+		if tid != "" {
+			list = func() []*store.CronJob { return st.ListCronJobsTenant(tid) }
+		}
+		for _, j := range list() {
 			jobs = append(jobs, wsCronUI(j))
 		}
 	}
 	return writeGoClaw(conn, req.ID, map[string]any{"jobs": jobs})
 }
 
-func wsCronCreate(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsCronCreate(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		Name     string `json:"name"`
 		Message  string `json:"message"`
@@ -225,7 +242,7 @@ func wsCronCreate(conn *websocket.Conn, st store.StoreIface, req goclawReq) erro
 	if spec == "" {
 		spec = "every:1h"
 	}
-	ag := wsFindAgent(st, p.AgentID)
+	ag := wsFindAgent(st, p.AgentID, tid)
 	if ag == nil || st == nil {
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "agent not found")
 	}
@@ -244,7 +261,7 @@ func wsCronCreate(conn *websocket.Conn, st store.StoreIface, req goclawReq) erro
 	return writeGoClaw(conn, req.ID, wsCronUI(job))
 }
 
-func wsCronToggle(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsCronToggle(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		JobID   string `json:"jobId"`
 		Enabled bool   `json:"enabled"`
@@ -253,13 +270,16 @@ func wsCronToggle(conn *websocket.Conn, st store.StoreIface, req goclawReq) erro
 	if st == nil {
 		return writeGoClawErr(conn, req.ID, "UNAVAILABLE", "store unavailable")
 	}
+	if _, err := wsCronJob(st, p.JobID, tid); err != nil {
+		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "job not found")
+	}
 	if err := st.SetCronEnabled(p.JobID, p.Enabled); err != nil {
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "job not found")
 	}
 	return writeGoClaw(conn, req.ID, map[string]any{"ok": true})
 }
 
-func wsCronDelete(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsCronDelete(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		JobID string `json:"jobId"`
 	}
@@ -267,13 +287,16 @@ func wsCronDelete(conn *websocket.Conn, st store.StoreIface, req goclawReq) erro
 	if st == nil {
 		return writeGoClawErr(conn, req.ID, "UNAVAILABLE", "store unavailable")
 	}
+	if _, err := wsCronJob(st, p.JobID, tid); err != nil {
+		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "job not found")
+	}
 	if err := st.DeleteCronJob(p.JobID); err != nil {
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "job not found")
 	}
 	return writeGoClaw(conn, req.ID, map[string]any{"ok": true})
 }
 
-func wsCronRun(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsCronRun(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		JobID  string `json:"jobId"`
 		JobID2 string `json:"id"`
@@ -283,7 +306,7 @@ func wsCronRun(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
 	if st == nil || id == "" {
 		return writeGoClawErr(conn, req.ID, "INVALID", "job is required")
 	}
-	job, err := st.GetCronJob(id)
+	job, err := wsCronJob(st, id, tid)
 	if err != nil || job == nil {
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "job not found")
 	}
@@ -298,11 +321,15 @@ func wsCronRun(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
 	return writeGoClaw(conn, req.ID, map[string]any{"ok": true, "ran": true})
 }
 
-func wsChannelsStatus(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsChannelsStatus(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
+	hidden := func(name string) bool {
+		owner, owned := channel.TenantOf(name)
+		return tid != "" && owned && !store.SameTenant(owner, tid)
+	}
 	out := map[string]any{}
 	if st != nil {
 		for _, cfg := range st.ListChannelConfigs() {
-			if cfg == nil || strings.TrimSpace(cfg.Name) == "" {
+			if cfg == nil || strings.TrimSpace(cfg.Name) == "" || hidden(cfg.Name) {
 				continue
 			}
 			state := "stopped"
@@ -318,6 +345,9 @@ func wsChannelsStatus(conn *websocket.Conn, st store.StoreIface, req goclawReq) 
 		}
 	}
 	for name, st := range channel.CurrentStatus() {
+		if hidden(name) {
+			continue
+		}
 		row, _ := out[name].(map[string]any)
 		if row == nil {
 			row = map[string]any{"enabled": true, "summary": name}

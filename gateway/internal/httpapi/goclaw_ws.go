@@ -133,7 +133,7 @@ func handleGoClawReq(ctx context.Context, conn *websocket.Conn, w *wsWriter, st 
 	case "health":
 		return authed, writeGoClaw(conn, req.ID, map[string]any{"status": "ok", "version": "0.1.0", "uptime": 0, "database": "sqlite"})
 	case "status":
-		list := st.ListAgents()
+		list := wsVisibleAgents(st.ListAgents(), state)
 		agents := make([]map[string]any, 0, len(list))
 		for _, a := range list {
 			agents = append(agents, map[string]any{"id": a.ID, "model": a.Model, "isRunning": a.Enabled})
@@ -162,7 +162,7 @@ func handleGoClawReq(ctx context.Context, conn *websocket.Conn, w *wsWriter, st 
 	case "heartbeat.get", "heartbeat.set", "heartbeat.toggle", "heartbeat.test", "heartbeat.logs", "heartbeat.checklist.get", "heartbeat.checklist.set", "heartbeat.targets":
 		return authed, wsHeartbeat(conn, st, req, wsIdentity(state))
 	case "cron.list", "cron.create", "cron.toggle", "cron.delete", "cron.run", "cron.runs", "channels.status", "agents.files.list", "agents.files.get", "agents.files.set", "config.permissions.list", "config.permissions.grant", "config.permissions.revoke", "config.permissions.check":
-		return authed, handleGoClawExtra(conn, st, req)
+		return authed, handleGoClawExtra(conn, st, req, wsScopeTenant(state))
 	case "workstations.list", "workstations.get", "workstations.create", "workstations.update", "workstations.delete", "workstations.activity.list", "workstations.permissions.list", "workstations.permissions.add", "workstations.permissions.remove", "workstations.permissions.toggle", "workstations.link_agent", "workstations.unlink_agent", "workstations.test":
 		return authed, handleGoClawWorkstations(conn, st, req, wsIdentity(state))
 	case "agents.create", "agents.update", "agents.delete", "channels.instances.list", "channels.instances.create", "channels.instances.update", "channels.instances.delete", "teams.tasks.get", "teams.tasks.get-light", "teams.tasks.assign", "teams.tasks.approve", "teams.tasks.reject", "teams.tasks.comment", "teams.tasks.comments", "teams.tasks.events", "teams.events.list", "teams.scopes", "teams.workspace.list", "teams.workspace.read", "teams.workspace.delete", "sessions.preview", "run.timeline.get", "zalo.personal.qr.start", "zalo.personal.contacts", "browser.pairing.status", "chat_behavior.preview":

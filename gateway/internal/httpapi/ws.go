@@ -118,7 +118,14 @@ func RegisterWS(mux *http.ServeMux, st store.StoreIface, provider llm.Provider, 
 					_ = cw.json(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"message is required"}`)})
 					continue
 				}
-				tid := requestTenant(r)
+				tid, refused, ended := legacyChatTenant(r, st, goclawOK, state)
+				if refused != "" {
+					payload, _ := json.Marshal(map[string]string{"error": refused})
+					if err := cw.json(wsFrame{Op: "error", Payload: payload}); err != nil || ended {
+						return
+					}
+					continue
+				}
 				if !tenant.DefaultRegistry().Writable(tid) {
 					_ = cw.json(wsFrame{Op: "error", Payload: jsonRaw(`{"error":"tenant deactivated"}`)})
 					continue
@@ -146,6 +153,31 @@ func RegisterWS(mux *http.ServeMux, st store.StoreIface, provider llm.Provider, 
 			}
 		}
 	})
+}
+
+// legacyChatTenant picks the tenant a {"op":"chat"} frame runs in, or says why
+// the frame is refused. In production the connection must have passed connect
+// first. A signed-in caller chats in the tenant of the session, which is checked
+// again on every frame; ended reports that it is no longer valid. Only an
+// operator may choose the tenant through the request.
+func legacyChatTenant(r *http.Request, st store.StoreIface, connected bool, state *wsConnState) (tid, refused string, ended bool) {
+	if !connected && security.Production() {
+		return "", "connect first", false
+	}
+	if state.Token != "" {
+		who, ok := SessionIdentity(st, state.Token)
+		if !ok {
+			return "", "session ended", true
+		}
+		state.Identity = &who
+	}
+	if !wsAuthorize("chat.send", state.Identity) {
+		return "", "role does not allow this action", false
+	}
+	if own := wsScopeTenant(state); own != "" {
+		return own, "", false
+	}
+	return requestTenant(r), "", false
 }
 
 func jsonRaw(s string) json.RawMessage { return json.RawMessage(s) }

@@ -46,6 +46,21 @@ type permEnv struct {
 
 func newPermEnv(t *testing.T) *permEnv {
 	t.Helper()
+	path := filepath.Join(t.TempDir(), "perm.db")
+	st, err := store.OpenSQLite(path)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	e := newPermEnvOver(t, st, st)
+	e.path = path
+	return e
+}
+
+// newPermEnvOver builds the gateway over st. accounts is the same database,
+// used by the helpers that store accounts.
+func newPermEnvOver(t *testing.T, st store.StoreIface, accounts *store.SQLiteStore) *permEnv {
+	t.Helper()
 	for k, v := range map[string]string{
 		"GOSO_ENV": "production", "GOSO_MULTI_TENANT": "1", "GOSO_RATE_LIMIT": "0",
 		"GOSO_DEV_MODE": "", "GOSO_WS_ORIGINS": permOrigin, "GOSO_VIEW_TOKEN": "", "GOSO_USERS_FILE": "",
@@ -56,16 +71,10 @@ func newPermEnv(t *testing.T) *permEnv {
 	} {
 		t.Setenv(k, v)
 	}
-	path := filepath.Join(t.TempDir(), "perm.db")
-	st, err := store.OpenSQLite(path)
-	if err != nil {
-		t.Fatalf("open store: %v", err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
 	prev := tenant.DefaultRegistry()
 	t.Cleanup(func() { tenant.SetDefault(prev) })
 	h, _ := New(st, "test")
-	e := &permEnv{t: t, path: path, st: st, reg: tenant.DefaultRegistry(), h: h}
+	e := &permEnv{t: t, st: accounts, reg: tenant.DefaultRegistry(), h: h}
 	for _, slug := range []string{"master", "acme", "globex"} {
 		if _, err := e.reg.Create(slug, slug); err != nil {
 			t.Fatalf("create tenant %s: %v", slug, err)

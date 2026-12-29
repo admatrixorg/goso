@@ -223,13 +223,15 @@ function UserMenu() {
           )}
 
           {/* API Keys shortcut */}
-          <button
-            onClick={() => { setOpen(false); navigate(ROUTES.API_KEYS); }}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
-          >
-            <KeyRound className="h-3.5 w-3.5 shrink-0" />
-            <span>{t("apiKeys")}</span>
-          </button>
+          {isOwner && (
+            <button
+              onClick={() => { setOpen(false); navigate(ROUTES.API_KEYS); }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+            >
+              <KeyRound className="h-3.5 w-3.5 shrink-0" />
+              <span>{t("apiKeys")}</span>
+            </button>
+          )}
 
           {/* About */}
           <button

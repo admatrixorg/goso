@@ -17,6 +17,13 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
   - An API key without the `admin` scope can no longer change accounts through `/users`.
   - Changing the email of an account moves its memberships to the new address.
   - A tenant change re-reads the stored registry first, so two gateways on one database no longer undo each other's changes.
+- Surfaces shared by every tenant now need a gateway operator (the admin token, the accounts configured with `GOSO_LOGIN_EMAIL*` and owners of the `default`/`master` tenant), for reads as well as writes:
+  - System backups, including the list and the download, plus `/api/api-keys`, `/api/logs`, `/api/config` and `/api/packages`. Any signed-in viewer could read them before. `/api/packages/runtimes` stays open and no longer lists installed packages to other callers.
+  - `config.get`, `config.patch`, `config.apply`, `config.defaults` and `logs.*` over WebSocket.
+  - The control plane hides these pages from everyone else. The Packages page keeps its CLI Credentials tab for tenant admins.
+- WebSocket `{"op":"chat"}` needs a completed `connect` in production and runs in the tenant of the session.
+- WebSocket `status`, `cron.*`, `agents.files.*` and `channels.status` only show and change the caller's own tenant.
+- `POST /api/users` without a password no longer panics, and generated passwords come from the system's secure random source instead of the clock.
 
 ### Changed
 

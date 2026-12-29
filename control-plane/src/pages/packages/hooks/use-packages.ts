@@ -38,12 +38,13 @@ export function usePackages() {
   const http = useHttp();
   const qc = useQueryClient();
   const connected = useAuthStore((s) => s.connected);
+  const isOwner = useAuthStore((s) => s.isOwner);
 
   const { data, isFetching: loading, refetch } = useQuery({
     queryKey: queryKeys.packages.all,
     queryFn: () => http.get<InstalledPackages>("/v1/packages"),
     staleTime: 60_000,
-    enabled: connected,
+    enabled: connected && isOwner,
   });
 
   const refresh = useCallback(() => { refetch(); }, [refetch]);
