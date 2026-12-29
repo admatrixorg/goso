@@ -1022,6 +1022,24 @@ window.KANBAN_DATA = {
       "group_label": null,
       "next_step": "Gộp sau PR 201; PO duyệt rồi đưa lên cả hai gateway",
       "note": "Trang và lệnh dùng chung cả gateway chỉ dành cho người vận hành"
+    },
+    {
+      "id": "#203",
+      "title": "fix(auth): hold the remaining shared surfaces to the caller's tenant",
+      "column": "review",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/203",
+      "kind": "pr",
+      "stream": "sua-loi",
+      "spec": "",
+      "head": "fix/ws-tenant-surfaces",
+      "mergeable": "",
+      "status": "Chờ PR 201, PR 202, CI và PO duyệt",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp sau PR 202; PO duyệt rồi đưa lên cả hai gateway",
+      "note": "Phiên, liên kết trợ lý, yêu cầu duyệt, lượt dùng và gói xuất nhập chỉ theo tổ chức của người gọi"
     }
   ]
 };
