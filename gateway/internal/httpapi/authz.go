@@ -49,18 +49,37 @@ func callerRank(r *http.Request) (rank int, ok bool) {
 	return identityRank(id), true
 }
 
-// requiredRank maps a mutating request to the role it needs. Read requests
-// need only a signed-in user (rank 1).
+// gatewayOnlyPath reports a path that shows or changes the whole gateway:
+// backups, API keys, server logs, runtime config and installed packages. It
+// takes the /api form of the path. The runtimes list stays open because the
+// skills pages of every tenant need it.
+func gatewayOnlyPath(p string) bool {
+	if p == "/api/packages/runtimes" {
+		return false
+	}
+	for _, pre := range []string{"/api/system", "/api/api-keys", "/api/logs", "/api/config", "/api/packages"} {
+		if p == pre || strings.HasPrefix(p, pre+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// requiredRank maps a request to the role it needs. Reads need only a
+// signed-in user (rank 1), except on the gateway-only paths.
 func requiredRank(r *http.Request) int {
 	if r == nil {
 		return 4
 	}
-	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
-		return 1
-	}
 	p := r.URL.Path
 	if strings.HasPrefix(p, "/v1/") {
 		p = "/api/" + strings.TrimPrefix(p, "/v1/")
+	}
+	if gatewayOnlyPath(p) {
+		return 4
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		return 1
 	}
 	if strings.HasPrefix(p, "/api/auth/") {
 		return 1
@@ -74,7 +93,7 @@ func requiredRank(r *http.Request) int {
 	// Tenant administration surfaces.
 	for _, pre := range []string{
 		"/api/users", "/api/providers", "/api/mcp", "/api/cli-credentials", "/api/channels",
-		"/api/hooks", "/api/webhooks", "/api/config", "/api/tools", "/api/agents", "/api/teams",
+		"/api/hooks", "/api/webhooks", "/api/tools", "/api/agents", "/api/teams",
 		"/api/skills", "/api/cron", "/api/storage", "/api/vault", "/api/memory", "/api/kg",
 		"/api/connectors", "/api/nodes", "/api/workstations", "/api/tts",
 	} {
@@ -100,15 +119,18 @@ func RequireRole(next http.Handler) http.Handler {
 	})
 }
 
-// wsRequiredRank maps a mutating WS method to the role it needs.
+// wsRequiredRank maps a WS method to the role it needs.
 func wsRequiredRank(method string) int {
 	m := strings.ToLower(strings.TrimSpace(method))
 	switch {
 	case m == "connect" || m == "health" || m == "status" || m == "quota.usage":
 		return 1
-	case strings.HasPrefix(m, "chat.") || strings.HasPrefix(m, "sessions.") || strings.HasPrefix(m, "heartbeat.get") || strings.HasPrefix(m, "agents.files.get") || strings.HasPrefix(m, "agents.list") || strings.HasPrefix(m, "tenants.list") || strings.HasPrefix(m, "tenants.mine") || strings.HasPrefix(m, "tenants.get") || strings.HasPrefix(m, "teams.list") || strings.HasPrefix(m, "teams.get") || strings.HasPrefix(m, "teams.tasks.list") || strings.HasPrefix(m, "teams.tasks.get") || strings.HasPrefix(m, "usage.") || strings.HasPrefix(m, "cron.list") || strings.HasPrefix(m, "channels.status") || strings.HasPrefix(m, "skills.list") || strings.HasPrefix(m, "skills.get") || strings.HasPrefix(m, "logs.") || strings.HasPrefix(m, "config.get") || strings.HasPrefix(m, "exec.approval.list") || strings.HasPrefix(m, "pairing.list") || strings.HasPrefix(m, "agents.links.list") || strings.HasPrefix(m, "channels.instances.list") || strings.HasPrefix(m, "teams.tasks.comments") || strings.HasPrefix(m, "teams.workspace.list") || strings.HasPrefix(m, "teams.workspace.read") || strings.HasPrefix(m, "teams.events.list") || m == "teams.scopes" || strings.HasPrefix(m, "run.") || strings.HasPrefix(m, "browser.") || strings.HasPrefix(m, "chat_behavior."):
+	case strings.HasPrefix(m, "chat.") || strings.HasPrefix(m, "sessions.") || strings.HasPrefix(m, "heartbeat.get") || strings.HasPrefix(m, "agents.files.get") || strings.HasPrefix(m, "agents.list") || strings.HasPrefix(m, "tenants.list") || strings.HasPrefix(m, "tenants.mine") || strings.HasPrefix(m, "tenants.get") || strings.HasPrefix(m, "teams.list") || strings.HasPrefix(m, "teams.get") || strings.HasPrefix(m, "teams.tasks.list") || strings.HasPrefix(m, "teams.tasks.get") || strings.HasPrefix(m, "usage.") || strings.HasPrefix(m, "cron.list") || strings.HasPrefix(m, "channels.status") || strings.HasPrefix(m, "skills.list") || strings.HasPrefix(m, "skills.get") || strings.HasPrefix(m, "exec.approval.list") || strings.HasPrefix(m, "pairing.list") || strings.HasPrefix(m, "agents.links.list") || strings.HasPrefix(m, "channels.instances.list") || strings.HasPrefix(m, "teams.tasks.comments") || strings.HasPrefix(m, "teams.workspace.list") || strings.HasPrefix(m, "teams.workspace.read") || strings.HasPrefix(m, "teams.events.list") || m == "teams.scopes" || strings.HasPrefix(m, "run.") || strings.HasPrefix(m, "browser.") || strings.HasPrefix(m, "chat_behavior."):
 		return 1
 	case strings.HasPrefix(m, "tenants.create") || strings.HasPrefix(m, "tenants.update"):
+		return 4
+	case m == "config.get" || m == "config.patch" || m == "config.apply" || m == "config.defaults" || strings.HasPrefix(m, "logs."):
+		// One runtime config and one log serve every tenant.
 		return 4
 	default:
 		return 3

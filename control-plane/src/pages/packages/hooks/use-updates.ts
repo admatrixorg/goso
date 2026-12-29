@@ -72,12 +72,13 @@ export function useUpdates() {
   const ws = useWs();
   const qc = useQueryClient();
   const connected = useAuthStore((s) => s.connected);
+  const isOwner = useAuthStore((s) => s.isOwner);
 
   const { data, isFetching: loading, refetch } = useQuery<UpdatesResponse>({
     queryKey: queryKeys.packages.updates,
     queryFn: () => http.get<UpdatesResponse>("/v1/packages/updates"),
     staleTime: 60_000,
-    enabled: connected,
+    enabled: connected && isOwner,
   });
 
   // --- refresh mutation ---

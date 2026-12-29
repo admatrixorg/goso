@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"net/http"
 	"os"
 	"strings"
@@ -265,7 +267,11 @@ func handleCreateDirectoryUser(st store.StoreIface) http.HandlerFunc {
 				writeErr(w, http.StatusBadRequest, "password must be at least 8 characters")
 				return
 			}
-			password = randomPassword()
+			var err error
+			if password, err = randomPassword(); err != nil {
+				writeErr(w, http.StatusInternalServerError, "password generation failed")
+				return
+			}
 			generated = true
 		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
@@ -476,13 +482,17 @@ func handleGoClawTenantUsers(st store.StoreIface) http.HandlerFunc {
 	}
 }
 
-func randomPassword() string {
+// randomPassword returns a one-time password drawn from the system's secure
+// random source.
+func randomPassword() (string, error) {
 	const alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	b := make([]byte, 16)
-	seed := time.Now().UnixNano()
 	for i := range b {
-		seed = seed*6364136223846793005 + 1442695040888963407
-		b[i] = alphabet[int(seed>>33)%len(alphabet)]
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return "", err
+		}
+		b[i] = alphabet[n.Int64()]
 	}
-	return string(b)
+	return string(b), nil
 }

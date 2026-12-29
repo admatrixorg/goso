@@ -53,7 +53,11 @@ func packagesOf(m *pkgmgr.Manager) *pkgmgr.Manager {
 func handlePackageRuntimes(m *pkgmgr.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		snap := packagesOf(m).Snapshot()
-		writeJSON(w, http.StatusOK, map[string]any{"runtimes": snap.Runtimes, "packages": snap.Packages})
+		out := map[string]any{"runtimes": snap.Runtimes}
+		if rank, _ := callerRank(r); rank >= 4 {
+			out["packages"] = snap.Packages
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
 }
 

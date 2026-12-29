@@ -105,7 +105,7 @@ func handleGoClawMore(conn *websocket.Conn, st store.StoreIface, req goclawReq, 
 	case "agents.links.delete":
 		return wsAgentLinkRemove(conn, st, req)
 	case "cron.update":
-		return wsCronUpdate(conn, st, req)
+		return wsCronUpdate(conn, st, req, tnt)
 	case "chat.behavior.preview":
 		return writeGoClaw(conn, req.ID, map[string]any{"ok": true})
 	default:
@@ -737,7 +737,7 @@ func wsAgentLinkRemove(conn *websocket.Conn, st store.StoreIface, req goclawReq)
 	return writeGoClaw(conn, req.ID, map[string]any{"ok": true})
 }
 
-func wsCronUpdate(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsCronUpdate(conn *websocket.Conn, st store.StoreIface, req goclawReq, tid string) error {
 	var p struct {
 		JobID   string `json:"jobId"`
 		JobID2  string `json:"id"`
@@ -747,6 +747,9 @@ func wsCronUpdate(conn *websocket.Conn, st store.StoreIface, req goclawReq) erro
 	id := firstNonEmpty(p.JobID, p.JobID2)
 	if st == nil || id == "" {
 		return writeGoClawErr(conn, req.ID, "INVALID", "job is required")
+	}
+	if _, err := wsCronJob(st, id, tid); err != nil {
+		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "job not found")
 	}
 	if p.Enabled != nil {
 		if err := st.SetCronEnabled(id, *p.Enabled); err != nil {

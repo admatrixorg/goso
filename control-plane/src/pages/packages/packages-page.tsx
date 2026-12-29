@@ -62,11 +62,15 @@ export function PackagesPage() {
   const role = useAuthStore((s) => s.role);
   const isMaster = useAuthStore((s) => s.isMasterScope);
   const isAdmin = hasMinRole(role, "admin");
+  // Installed packages belong to the whole gateway; a tenant admin only
+  // manages CLI credentials here.
+  const isOwner = useAuthStore((s) => s.isOwner);
 
   // Validate tab param — fall back to "system" for unknown values
   const rawTab = searchParams.get("tab");
-  const activeTab: TabId =
-    isValidTab(rawTab)
+  const activeTab: TabId = !isOwner
+    ? "cli-credentials"
+    : isValidTab(rawTab)
       ? // Non-admin trying to reach cli-credentials directly via URL → fall back
         rawTab === "cli-credentials" && !isAdmin
         ? "system"
@@ -91,7 +95,7 @@ export function PackagesPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => { refresh(); refreshRuntimes(); }}
+            onClick={() => { if (isOwner) refresh(); refreshRuntimes(); }}
           >
             <RefreshCw className="mr-2 h-4 w-4" />
             {t("actions.refresh", { defaultValue: "Refresh" })}
@@ -103,23 +107,29 @@ export function PackagesPage() {
       <RuntimesStickyHeader />
 
       {/* Unified updates list — all sources (github / pip / npm) */}
-      <UpdatesList
-        updates={updates}
-        availability={availability}
-        loading={updatesLoading}
-        isMaster={isMaster}
-        onUpdate={(spec) => updatePackage(spec)}
-      />
+      {isOwner && (
+        <UpdatesList
+          updates={updates}
+          availability={availability}
+          loading={updatesLoading}
+          isMaster={isMaster}
+          onUpdate={(spec) => updatePackage(spec)}
+        />
+      )}
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={handleTabChange}>
         {/* Tab list — horizontal scroll on mobile */}
         <div className="overflow-x-auto">
           <TabsList className="whitespace-nowrap w-auto">
-            <TabsTrigger value="system">{t("tabs.system", { defaultValue: "System" })}</TabsTrigger>
-            <TabsTrigger value="python">{t("tabs.python", { defaultValue: "Python" })}</TabsTrigger>
-            <TabsTrigger value="node">{t("tabs.node", { defaultValue: "Node" })}</TabsTrigger>
-            <TabsTrigger value="github">{t("tabs.github", { defaultValue: "GitHub" })}</TabsTrigger>
+            {isOwner && (
+              <>
+                <TabsTrigger value="system">{t("tabs.system", { defaultValue: "System" })}</TabsTrigger>
+                <TabsTrigger value="python">{t("tabs.python", { defaultValue: "Python" })}</TabsTrigger>
+                <TabsTrigger value="node">{t("tabs.node", { defaultValue: "Node" })}</TabsTrigger>
+                <TabsTrigger value="github">{t("tabs.github", { defaultValue: "GitHub" })}</TabsTrigger>
+              </>
+            )}
             {/* CLI Credentials tab: visible only to admins */}
             {isAdmin && (
               <TabsTrigger value="cli-credentials">
@@ -130,37 +140,41 @@ export function PackagesPage() {
         </div>
 
         {/* Tab bodies — each isolated in its own ErrorBoundary */}
-        <TabsContent value="system">
-          <ErrorBoundary key="tab-system">
-            <Suspense fallback={<TabLoader />}>
-              <SystemPackagesTab />
-            </Suspense>
-          </ErrorBoundary>
-        </TabsContent>
+        {isOwner && (
+          <>
+            <TabsContent value="system">
+              <ErrorBoundary key="tab-system">
+                <Suspense fallback={<TabLoader />}>
+                  <SystemPackagesTab />
+                </Suspense>
+              </ErrorBoundary>
+            </TabsContent>
 
-        <TabsContent value="python">
-          <ErrorBoundary key="tab-python">
-            <Suspense fallback={<TabLoader />}>
-              <PythonPackagesTab />
-            </Suspense>
-          </ErrorBoundary>
-        </TabsContent>
+            <TabsContent value="python">
+              <ErrorBoundary key="tab-python">
+                <Suspense fallback={<TabLoader />}>
+                  <PythonPackagesTab />
+                </Suspense>
+              </ErrorBoundary>
+            </TabsContent>
 
-        <TabsContent value="node">
-          <ErrorBoundary key="tab-node">
-            <Suspense fallback={<TabLoader />}>
-              <NodePackagesTab />
-            </Suspense>
-          </ErrorBoundary>
-        </TabsContent>
+            <TabsContent value="node">
+              <ErrorBoundary key="tab-node">
+                <Suspense fallback={<TabLoader />}>
+                  <NodePackagesTab />
+                </Suspense>
+              </ErrorBoundary>
+            </TabsContent>
 
-        <TabsContent value="github">
-          <ErrorBoundary key="tab-github">
-            <Suspense fallback={<TabLoader />}>
-              <GithubBinariesTab />
-            </Suspense>
-          </ErrorBoundary>
-        </TabsContent>
+            <TabsContent value="github">
+              <ErrorBoundary key="tab-github">
+                <Suspense fallback={<TabLoader />}>
+                  <GithubBinariesTab />
+                </Suspense>
+              </ErrorBoundary>
+            </TabsContent>
+          </>
+        )}
 
         {/* CLI Credentials: gate rendered body — direct URL by non-admin must NOT reach panel */}
         <TabsContent value="cli-credentials">
