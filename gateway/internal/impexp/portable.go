@@ -183,6 +183,7 @@ type Job struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	rollback  *rollbackPlan
+	tenantID  string
 }
 
 type Step struct {

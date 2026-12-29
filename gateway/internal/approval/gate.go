@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
 const (
@@ -43,6 +45,7 @@ var (
 // Request is a pending mutation that the Tool Layer must not Invoke until decided.
 type Request struct {
 	ID          string         `json:"approval_id"`
+	TenantID    string         `json:"-"` // empty: no known tenant, gateway operators only
 	Kind        string         `json:"kind"`
 	Requester   string         `json:"requester,omitempty"`
 	AgentID     string         `json:"agent_id,omitempty"`
@@ -65,6 +68,7 @@ type Request struct {
 
 // SubmitIn is the metadata captured when a tool is gated.
 type SubmitIn struct {
+	TenantID  string
 	Connector string
 	Tool      string
 	Args      map[string]any
@@ -99,6 +103,12 @@ func New(ttl time.Duration) *Gate {
 	return &Gate{items: make(map[string]*Request), ttl: ttl}
 }
 
+// VisibleTo reports whether a caller limited to tenantID may see and decide the
+// request. An empty tenantID is a gateway operator, who sees every request.
+func (r *Request) VisibleTo(tenantID string) bool {
+	return r != nil && (tenantID == "" || (r.TenantID != "" && store.SameTenant(r.TenantID, tenantID)))
+}
+
 // Submit records a pending approval. The caller must NOT Invoke the tool.
 func (g *Gate) Submit(connector, tool string, args map[string]any, proof map[string]any) *Request {
 	return g.SubmitMeta(SubmitIn{Connector: connector, Tool: tool, Args: args, Proof: proof})
@@ -113,6 +123,7 @@ func (g *Gate) SubmitMeta(in SubmitIn) *Request {
 	}
 	req := &Request{
 		ID:          newID(),
+		TenantID:    strings.TrimSpace(in.TenantID),
 		Kind:        KindExecution,
 		Requester:   clip(strings.TrimSpace(in.Requester), 120),
 		AgentID:     clip(strings.TrimSpace(in.AgentID), 80),

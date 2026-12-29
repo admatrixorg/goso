@@ -425,6 +425,19 @@ func (rt *Runtime) callBuiltin(ctx context.Context, traceID, tool string, args m
 	}, nil
 }
 
+// callTenant is the tenant a tool call belongs to, or "" when nothing names one.
+func (rt *Runtime) callTenant(ctx context.Context) string {
+	if id := callMetaFrom(ctx).AgentID; id != "" && rt.Store != nil {
+		if ag, err := rt.Store.GetAgent(id); err == nil && ag != nil {
+			return store.NormalizeTenant(ag.TenantID)
+		}
+	}
+	if skill.HasTenant(ctx) {
+		return skill.TenantFrom(ctx)
+	}
+	return ""
+}
+
 func (rt *Runtime) pendingApproval(ctx context.Context, traceID, connectorName, tool string, args map[string]any, proof map[string]any, start time.Time) *CallResult {
 	meta := callMetaFrom(ctx)
 	requester := meta.Requester
@@ -435,6 +448,7 @@ func (rt *Runtime) pendingApproval(ctx context.Context, traceID, connectorName, 
 		requester = "session:" + meta.SessionID
 	}
 	req := rt.Gate.SubmitMeta(approval.SubmitIn{
+		TenantID:  rt.callTenant(ctx),
 		Connector: connectorName,
 		Tool:      tool,
 		Args:      args,
