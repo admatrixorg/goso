@@ -50,14 +50,15 @@ func callerRank(r *http.Request) (rank int, ok bool) {
 }
 
 // gatewayOnlyPath reports a path that shows or changes the whole gateway:
-// backups, API keys, server logs, runtime config and installed packages. It
-// takes the /api form of the path. The runtimes list stays open because the
-// skills pages of every tenant need it.
+// backups, API keys, server logs, runtime config, installed packages and the
+// counters of the event bus and the scheduler. It takes the /api form of the
+// path. The runtimes list stays open because the skills pages of every tenant
+// need it.
 func gatewayOnlyPath(p string) bool {
 	if p == "/api/packages/runtimes" {
 		return false
 	}
-	for _, pre := range []string{"/api/system", "/api/api-keys", "/api/logs", "/api/config", "/api/packages"} {
+	for _, pre := range []string{"/api/system", "/api/api-keys", "/api/logs", "/api/config", "/api/packages", "/api/eventbus", "/api/scheduler"} {
 		if p == pre || strings.HasPrefix(p, pre+"/") {
 			return true
 		}

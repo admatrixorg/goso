@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"time"
 
 	"github.com/gorilla/websocket"
 
@@ -71,7 +73,7 @@ func handleGoClawMore(conn *websocket.Conn, st store.StoreIface, req goclawReq, 
 	case "config.get":
 		return wsConfigGet(conn, st, req)
 	case "config.patch", "config.apply":
-		return wsConfigPatch(conn, st, req)
+		return wsConfigPatch(conn, st, req, who)
 	case "config.defaults":
 		return writeGoClaw(conn, req.ID, map[string]any{"values": map[string]any{}})
 	case "skills.list":
@@ -79,15 +81,15 @@ func handleGoClawMore(conn *websocket.Conn, st store.StoreIface, req goclawReq, 
 	case "skills.get":
 		return wsSkillGet(conn, st, req, wsSkillsTenant(tnt, who))
 	case "exec.approval.list":
-		return wsApprovalsList(conn, req)
+		return wsApprovalsList(conn, req, tnt)
 	case "exec.approval.approve":
-		return wsApprovalDecide(conn, req, approval.DecisionApprove)
+		return wsApprovalDecide(conn, req, tnt, approval.DecisionApprove)
 	case "exec.approval.deny":
-		return wsApprovalDecide(conn, req, approval.DecisionDeny)
+		return wsApprovalDecide(conn, req, tnt, approval.DecisionDeny)
 	case "usage.get":
 		return writeGoClaw(conn, req.ID, map[string]any{"records": []any{}, "total": 0})
 	case "usage.summary":
-		return wsUsageSummary(conn, req)
+		return wsUsageSummary(conn, st, req, tnt)
 	case "pairing.list":
 		return writeGoClaw(conn, req.ID, map[string]any{"pending": []any{}})
 	case "pairing.approve", "pairing.deny", "pairing.revoke":
@@ -95,15 +97,15 @@ func handleGoClawMore(conn *websocket.Conn, st store.StoreIface, req goclawReq, 
 	case "logs.tail":
 		return wsLogsTail(conn, req)
 	case "sessions.patch":
-		return wsSessionPatch(conn, st, req)
+		return wsSessionPatch(conn, st, req, tnt)
 	case "sessions.reset":
 		return writeGoClaw(conn, req.ID, map[string]any{"ok": true})
 	case "agents.links.list":
-		return wsAgentLinksList(conn, st, req)
+		return wsAgentLinksList(conn, st, req, tnt)
 	case "agents.links.create", "agents.links.update":
-		return wsAgentLinkAdd(conn, st, req)
+		return wsAgentLinkAdd(conn, st, req, tnt)
 	case "agents.links.delete":
-		return wsAgentLinkRemove(conn, st, req)
+		return wsAgentLinkRemove(conn, st, req, tnt)
 	case "cron.update":
 		return wsCronUpdate(conn, st, req, tnt)
 	case "chat.behavior.preview":
@@ -486,28 +488,50 @@ func wsConfigGet(conn *websocket.Conn, st store.StoreIface, req goclawReq) error
 	return writeGoClaw(conn, req.ID, map[string]any{"config": cfg, "hash": hash, "path": ""})
 }
 
-func wsConfigPatch(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+// wsConfigPatch changes runtime config through the same checks as PUT
+// /api/config. baseHash is the hash config.get returned; without it the change
+// applies to the config as it is now.
+func wsConfigPatch(conn *websocket.Conn, st store.StoreIface, req goclawReq, who *auth.Identity) error {
 	var p struct {
-		Values map[string]string `json:"values"`
+		Values   map[string]string `json:"values"`
+		BaseHash string            `json:"baseHash"`
 	}
 	_ = json.Unmarshal(req.Params, &p)
 	if st == nil {
 		return writeGoClawErr(conn, req.ID, "UNAVAILABLE", "store unavailable")
 	}
-	cur, _ := st.GetGatewaySettings()
-	values := map[string]string{}
-	if cur != nil {
-		for k, v := range cur.Values {
-			values[k] = v
+	base := strings.TrimSpace(p.BaseHash)
+	if base == "" {
+		cur, err := st.GetGatewaySettings()
+		if err != nil {
+			return writeGoClawErr(conn, req.ID, "UNAVAILABLE", "config unavailable")
+		}
+		if cur != nil && !cur.UpdatedAt.IsZero() {
+			base = cur.UpdatedAt.Format(time.RFC3339Nano)
 		}
 	}
-	for k, v := range p.Values {
-		values[k] = v
+	body, _ := json.Marshal(map[string]any{"values": p.Values, "updated_at": base})
+	put := httptest.NewRequest(http.MethodPut, "/api/config", bytes.NewReader(body))
+	if who != nil {
+		put = put.WithContext(auth.WithIdentity(put.Context(), *who))
 	}
-	if _, err := st.PutGatewaySettings(store.GatewaySettings{Values: values}); err != nil {
-		return writeGoClawErr(conn, req.ID, "INVALID", err.Error())
+	rec := httptest.NewRecorder()
+	handlePutConfig(st, wsD.Audit)(rec, put)
+	var out struct {
+		Error     string `json:"error"`
+		UpdatedAt string `json:"updated_at"`
 	}
-	return writeGoClaw(conn, req.ID, map[string]any{"ok": true})
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	switch {
+	case rec.Code == http.StatusOK:
+		return writeGoClaw(conn, req.ID, map[string]any{"ok": true, "hash": out.UpdatedAt})
+	case rec.Code == http.StatusConflict:
+		return writeGoClawErr(conn, req.ID, "CONFLICT", out.Error)
+	case rec.Code >= http.StatusInternalServerError:
+		return writeGoClawErr(conn, req.ID, "UNAVAILABLE", out.Error)
+	default:
+		return writeGoClawErr(conn, req.ID, "INVALID", out.Error)
+	}
 }
 
 // wsSkillsTenant picks the tenant a skill listing runs under.
@@ -585,17 +609,17 @@ func wsSkillGet(conn *websocket.Conn, st store.StoreIface, req goclawReq, tenant
 	return writeGoClawErr(conn, req.ID, "NOT_FOUND", "skill not found")
 }
 
-func wsApprovalsList(conn *websocket.Conn, req goclawReq) error {
+func wsApprovalsList(conn *websocket.Conn, req goclawReq, tnt string) error {
 	out := []any{}
 	if wsD.Gate != nil {
-		for _, r := range wsD.Gate.List(approval.StatusPending) {
+		for _, r := range visibleApprovals(wsD.Gate.List(approval.StatusPending), tnt) {
 			out = append(out, r)
 		}
 	}
 	return writeGoClaw(conn, req.ID, map[string]any{"pending": out})
 }
 
-func wsApprovalDecide(conn *websocket.Conn, req goclawReq, want string) error {
+func wsApprovalDecide(conn *websocket.Conn, req goclawReq, tnt, want string) error {
 	var p struct {
 		ID     string `json:"approvalId"`
 		ID2    string `json:"approval_id"`
@@ -604,7 +628,7 @@ func wsApprovalDecide(conn *websocket.Conn, req goclawReq, want string) error {
 	}
 	_ = json.Unmarshal(req.Params, &p)
 	id := firstNonEmpty(p.ID, p.ID2, p.ID3)
-	if wsD.Gate == nil || id == "" {
+	if wsD.Gate == nil || id == "" || !approvalVisible(wsD.Gate, id, tnt) {
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "approval not found")
 	}
 	r, err := wsD.Gate.DecideReason(context.Background(), id, want, p.Reason)
@@ -614,15 +638,18 @@ func wsApprovalDecide(conn *websocket.Conn, req goclawReq, want string) error {
 	return writeGoClaw(conn, req.ID, r)
 }
 
-func wsUsageSummary(conn *websocket.Conn, req goclawReq) error {
+// wsUsageSummary counts the calls of the billing meter: all of them for an
+// operator, those of the tenant's own agents for everyone else.
+func wsUsageSummary(conn *websocket.Conn, st store.StoreIface, req goclawReq, tnt string) error {
 	total := 0
 	if wsD.Meter != nil {
-		rec := httptest.NewRecorder()
-		handleUsage(wsD.Meter)(rec, httptest.NewRequest(http.MethodGet, "/api/usage", nil))
-		var body map[string]any
-		if json.Unmarshal(rec.Body.Bytes(), &body) == nil {
-			if v, ok := body["calls"].(float64); ok {
-				total = int(v)
+		if tnt == "" {
+			total = wsD.Meter.Query(billing.Query{}).Calls
+		} else if st != nil {
+			for _, a := range st.ListAgents() {
+				if store.SameTenant(a.TenantID, tnt) {
+					total += wsD.Meter.Query(billing.Query{AgentID: a.ID}).Calls
+				}
 			}
 		}
 	}
@@ -653,7 +680,7 @@ func wsLogsTail(conn *websocket.Conn, req goclawReq) error {
 	return writeGoClaw(conn, req.ID, map[string]any{"logs": out})
 }
 
-func wsSessionPatch(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsSessionPatch(conn *websocket.Conn, st store.StoreIface, req goclawReq, tnt string) error {
 	var p struct {
 		SessionID  string `json:"sessionId"`
 		SessionID2 string `json:"session_id"`
@@ -666,7 +693,7 @@ func wsSessionPatch(conn *websocket.Conn, st store.StoreIface, req goclawReq) er
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "session not found")
 	}
 	sess, err := st.GetSession(id)
-	if err != nil || sess == nil {
+	if err != nil || sess == nil || (tnt != "" && !store.SameTenant(sess.TenantID, tnt)) {
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "session not found")
 	}
 	if strings.TrimSpace(p.Label) != "" {
@@ -684,13 +711,23 @@ func wsSessionPatch(conn *websocket.Conn, st store.StoreIface, req goclawReq) er
 	return writeGoClaw(conn, req.ID, map[string]any{"session": updated})
 }
 
-func wsAgentLinksList(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+// wsAgentAllowed reports whether the agent exists and belongs to tnt. An empty
+// tnt is a gateway operator, whose requests go to the store unchecked.
+func wsAgentAllowed(st store.StoreIface, id, tnt string) bool {
+	if tnt == "" {
+		return true
+	}
+	a, err := st.GetAgent(strings.TrimSpace(id))
+	return err == nil && a != nil && store.SameTenant(a.TenantID, tnt)
+}
+
+func wsAgentLinksList(conn *websocket.Conn, st store.StoreIface, req goclawReq, tnt string) error {
 	var p struct {
 		AgentID string `json:"agentId"`
 	}
 	_ = json.Unmarshal(req.Params, &p)
 	out := []any{}
-	if st != nil && strings.TrimSpace(p.AgentID) != "" {
+	if st != nil && strings.TrimSpace(p.AgentID) != "" && wsAgentAllowed(st, p.AgentID, tnt) {
 		links, _ := st.ListAgentLinks(strings.TrimSpace(p.AgentID))
 		for _, l := range links {
 			out = append(out, l)
@@ -699,7 +736,7 @@ func wsAgentLinksList(conn *websocket.Conn, st store.StoreIface, req goclawReq) 
 	return writeGoClaw(conn, req.ID, map[string]any{"links": out})
 }
 
-func wsAgentLinkAdd(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsAgentLinkAdd(conn *websocket.Conn, st store.StoreIface, req goclawReq, tnt string) error {
 	var p struct {
 		From  string `json:"fromAgentId"`
 		From2 string `json:"from_agent_id"`
@@ -711,6 +748,12 @@ func wsAgentLinkAdd(conn *websocket.Conn, st store.StoreIface, req goclawReq) er
 	to := firstNonEmpty(p.To, p.To2)
 	if st == nil || from == "" || to == "" {
 		return writeGoClawErr(conn, req.ID, "INVALID", "from and to are required")
+	}
+	if !wsAgentAllowed(st, from, tnt) {
+		return writeGoClawErr(conn, req.ID, "INVALID", "from agent not found")
+	}
+	if !wsAgentAllowed(st, to, tnt) {
+		return writeGoClawErr(conn, req.ID, "INVALID", "to agent not found")
 	}
 	if err := st.AddAgentLink(from, to); err != nil {
 		return writeGoClawErr(conn, req.ID, "INVALID", err.Error())
@@ -718,7 +761,7 @@ func wsAgentLinkAdd(conn *websocket.Conn, st store.StoreIface, req goclawReq) er
 	return writeGoClaw(conn, req.ID, map[string]any{"ok": true})
 }
 
-func wsAgentLinkRemove(conn *websocket.Conn, st store.StoreIface, req goclawReq) error {
+func wsAgentLinkRemove(conn *websocket.Conn, st store.StoreIface, req goclawReq, tnt string) error {
 	var p struct {
 		From  string `json:"fromAgentId"`
 		From2 string `json:"from_agent_id"`
@@ -730,6 +773,9 @@ func wsAgentLinkRemove(conn *websocket.Conn, st store.StoreIface, req goclawReq)
 	to := firstNonEmpty(p.To, p.To2)
 	if st == nil || from == "" || to == "" {
 		return writeGoClawErr(conn, req.ID, "INVALID", "from and to are required")
+	}
+	if !wsAgentAllowed(st, from, tnt) {
+		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "link not found")
 	}
 	if err := st.RemoveAgentLink(from, to); err != nil {
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "link not found")

@@ -23,7 +23,7 @@ func registerApprovalRoutes(mux *http.ServeMux, opt Options) {
 func handleListApprovals(opt Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
-		rows := opt.Gate.List(status)
+		rows := visibleApprovals(opt.Gate.List(status), requestScopeTenant(r))
 		pub := approval.PublicList(rows)
 		pending := 0
 		for _, row := range pub {
@@ -39,6 +39,23 @@ func handleListApprovals(opt Options) http.HandlerFunc {
 	}
 }
 
+// visibleApprovals keeps the requests a caller limited to tid may see.
+func visibleApprovals(rows []*approval.Request, tid string) []*approval.Request {
+	out := make([]*approval.Request, 0, len(rows))
+	for _, row := range rows {
+		if row.VisibleTo(tid) {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+// approvalVisible reports whether a caller limited to tid may see the request.
+func approvalVisible(g *approval.Gate, id, tid string) bool {
+	req, _ := g.Get(id)
+	return req.VisibleTo(tid)
+}
+
 func handleGetApproval(opt Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		req, err := opt.Gate.Get(r.PathValue("id"))
@@ -50,7 +67,7 @@ func handleGetApproval(opt Options) http.HandlerFunc {
 			writeErr(w, status, err.Error())
 			return
 		}
-		if req == nil {
+		if !req.VisibleTo(requestScopeTenant(r)) {
 			writeErr(w, http.StatusNotFound, approval.ErrNotFound.Error())
 			return
 		}
@@ -61,6 +78,10 @@ func handleGetApproval(opt Options) http.HandlerFunc {
 func handleApprovalDecision(opt Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
+		if !approvalVisible(opt.Gate, id, requestScopeTenant(r)) {
+			writeErr(w, http.StatusNotFound, approval.ErrNotFound.Error())
+			return
+		}
 		var body struct {
 			Decision string `json:"decision"`
 			Reason   string `json:"reason"`

@@ -97,11 +97,12 @@ func catalogMCP(st store.StoreIface, rec *store.ConnectorRecord) CatalogMCP {
 	return item
 }
 
-func (s *Service) Get(id string) (*Job, error) {
+// Get returns a job to a caller limited to tenantID; empty means every tenant.
+func (s *Service) Get(tenantID, id string) (*Job, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	j, ok := s.jobs[strings.TrimSpace(id)]
-	if !ok || j == nil {
+	if !ok || j == nil || (tenantID != "" && !store.SameTenant(j.tenantID, tenantID)) {
 		return nil, ErrNotFound
 	}
 	return PublicJob(j), nil
@@ -133,7 +134,7 @@ func (s *Service) putJob(j *Job) {
 
 func (s *Service) Export(tenantID string, sel Selection) (*Job, error) {
 	tenantID = store.NormalizeTenant(tenantID)
-	j := newJob(KindExport)
+	j := newJob(KindExport, tenantID)
 	j.Status = StatusRunning
 	if s == nil || s.st == nil {
 		failJob(j, "store unavailable")
@@ -361,7 +362,7 @@ func (s *Service) findConflicts(tenantID string, a *Archive) []ConflictItem {
 
 func (s *Service) Import(tenantID string, raw []byte, conflict string, dryRun bool) (*Job, error) {
 	tenantID = store.NormalizeTenant(tenantID)
-	j := newJob(KindImport)
+	j := newJob(KindImport, tenantID)
 	j.DryRun = dryRun
 	norm, err := NormalizeConflict(conflict)
 	if err != nil {
@@ -802,7 +803,7 @@ func (s *Service) Rollback(id string) (*Job, error) {
 	plan := src.rollback
 	s.mu.Unlock()
 
-	j := newJob(KindRollback)
+	j := newJob(KindRollback, src.tenantID)
 	j.Status = StatusRunning
 	var errs []string
 	note := func(kind, name string, err error) {
@@ -1024,10 +1025,10 @@ func setOf(ids []string) map[string]bool {
 	return out
 }
 
-func newJob(kind string) *Job {
+func newJob(kind, tenantID string) *Job {
 	now := time.Now().UTC()
 	return &Job{
-		ID: "pe_" + newID(), Kind: kind, Status: StatusPending, Steps: []Step{},
+		ID: "pe_" + newID(), tenantID: tenantID, Kind: kind, Status: StatusPending, Steps: []Step{},
 		Report: emptyReport(), CreatedAt: now, UpdatedAt: now,
 	}
 }

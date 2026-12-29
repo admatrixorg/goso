@@ -5,6 +5,7 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/mqglobal/goso/gateway/internal/auth"
 	"github.com/mqglobal/goso/gateway/internal/store"
 	"github.com/mqglobal/goso/gateway/internal/tenant"
 	"github.com/mqglobal/goso/gateway/internal/webhook"
@@ -12,6 +13,18 @@ import (
 
 func requestTenant(r *http.Request) string {
 	return tenant.Resolve(r)
+}
+
+// requestScopeTenant is the HTTP form of wsScopeTenant: empty means every tenant
+// (gateway operator), otherwise only the caller's own tenant.
+func requestScopeTenant(r *http.Request) string {
+	if who, ok := auth.IdentityFrom(r.Context()); ok {
+		return wsTenantFilter(&who)
+	}
+	if key, ok := auth.GrantFrom(r.Context()); ok && key.KeyTenant() != tenant.Default {
+		return key.KeyTenant()
+	}
+	return ""
 }
 
 func hideWrongTenant(w http.ResponseWriter, rowTenant, want string) bool {

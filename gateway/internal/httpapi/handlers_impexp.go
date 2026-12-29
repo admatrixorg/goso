@@ -37,7 +37,7 @@ func handleImportExportCatalog(opt Options) http.HandlerFunc {
 
 func handleImportExportJob(opt Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		job, err := opt.Portable.Get(r.PathValue("id"))
+		job, err := opt.Portable.Get(requestScopeTenant(r), r.PathValue("id"))
 		if err != nil {
 			writeErr(w, http.StatusNotFound, err.Error())
 			return
@@ -155,6 +155,10 @@ func handleImportExportImport(opt Options) http.HandlerFunc {
 
 func handleImportExportRollback(opt Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if _, err := opt.Portable.Get(requestScopeTenant(r), r.PathValue("id")); err != nil {
+			writeErr(w, http.StatusNotFound, err.Error())
+			return
+		}
 		job, err := opt.Portable.Rollback(r.PathValue("id"))
 		if err != nil {
 			status := http.StatusBadRequest

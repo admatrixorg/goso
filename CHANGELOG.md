@@ -23,7 +23,16 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
   - The control plane hides these pages from everyone else. The Packages page keeps its CLI Credentials tab for tenant admins.
 - WebSocket `{"op":"chat"}` needs a completed `connect` in production and runs in the tenant of the session.
 - WebSocket `status`, `cron.*`, `agents.files.*` and `channels.status` only show and change the caller's own tenant.
+- The same tenant limit now covers the rest of the surface:
+  - WebSocket `sessions.patch`, `agents.links.*`, `exec.approval.*` and `usage.summary`.
+  - `/api/approvals` (list, read and decide), for people and for issued API keys. An approval whose tenant is unknown is left to gateway operators.
+  - `/api/import-export/{id}` and its rollback.
+  - `/api/eventbus` and `/api/scheduler` count the work of every tenant, so they need a gateway operator.
 - `POST /api/users` without a password no longer panics, and generated passwords come from the system's secure random source instead of the clock.
+
+### Fixed
+
+- `config.patch` and `config.apply` over WebSocket work after the first write. They take the `hash` of `config.get` as `baseHash`, answer `CONFLICT` when the config changed since, apply the checks of `PUT /api/config`, and refuse a request without `values`.
 
 ### Changed
 

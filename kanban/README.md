@@ -14,7 +14,7 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 
 | `main` | PR đã gộp 7 ngày | PR đang mở | Doing / WIP | Điểm nghẽn |
 | --- | --- | --- | --- | --- |
-| [`8e588eb`](https://github.com/admatrixorg/goso/commit/8e588eb) | `63` | `4` | `1/4` | **In Review 5/4 — vượt WIP** |
+| [`8e588eb`](https://github.com/admatrixorg/goso/commit/8e588eb) | `63` | `4` | `1/4` | **In Review 6/4 — vượt WIP** |
 
 > **Điểm nghẽn số 1:** Không còn PR SPEC 190 mở; 4 PR cũ từ tháng 11. Phần kỹ thuật hai lớp đã xong — chờ external: soak 24h (T11), traffic thật (T13), chìa org/responder (T01).
 
@@ -23,7 +23,7 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 ```mermaid
 flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
-  DOING --> REVIEW["In Review\n5 / WIP 4"]
+  DOING --> REVIEW["In Review\n6 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
   REVIEW --> DONE["Done\n47 thẻ"]
   BLOCKED --> DONE
@@ -41,7 +41,7 @@ flowchart LR
 <tr>
 <th align="left" width="20%" bgcolor="#f5f5f4">📋 To Do<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
-<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>5/4 — vượt WIP</sub></th>
+<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>6/4 — vượt WIP</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>47</sub></th>
 </tr>
@@ -60,6 +60,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/10">#10</a></strong> ⚠️<br>Trò chuyện: Project section above recent conversations<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/chat-project-sidebar-a600</code></sub><br><sub>➡️ Xem lại giao diện rồi gộp hoặc đóng</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/201">#201</a></strong><br>fix(auth): keep tenant admins inside their own tenants<br><sub>admatrixmdp · Chờ CI và PO duyệt · <code>fix/tenant-permission-boundaries</code></sub><br><sub>➡️ PO duyệt, rồi đưa lên cả hai gateway và thử lại</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/202">#202</a></strong><br>fix(auth): keep gateway-wide surfaces to gateway operators<br><sub>admatrixmdp · Chờ PR 201, CI và PO duyệt · <code>fix/gateway-wide-surfaces</code></sub><br><sub>➡️ Gộp sau PR 201; PO duyệt rồi đưa lên cả hai gateway</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/203">#203</a></strong><br>fix(auth): hold the remaining shared surfaces to the caller&#x27;s tenant<br><sub>admatrixmdp · Chờ PR 201, PR 202, CI và PO duyệt · <code>fix/ws-tenant-surfaces</code></sub><br><sub>➡️ Gộp sau PR 202; PO duyệt rồi đưa lên cả hai gateway</sub></p>
 </td>
 <td valign="top" width="20%">
 
