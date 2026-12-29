@@ -71,7 +71,7 @@ func TestQuotaStatus_Disabled(t *testing.T) {
 	s := New()
 	now := time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC)
 	s.Add(Record{PromptTokens: 3, CompletionTokens: 1, CreatedAt: now})
-	st := s.QuotaStatus(now)
+	st := s.QuotaStatus(now, nil)
 	if st.Enabled {
 		t.Fatalf("enabled %+v", st)
 	}
@@ -88,7 +88,7 @@ func TestQuotaStatus_Enabled(t *testing.T) {
 	s := New()
 	now := time.Date(2026, 8, 26, 1, 0, 0, 0, time.UTC)
 	s.Add(Record{PromptTokens: 7, CompletionTokens: 2, CreatedAt: now})
-	st := s.QuotaStatus(now)
+	st := s.QuotaStatus(now, nil)
 	if !st.Enabled {
 		t.Fatalf("want enabled %+v", st)
 	}
@@ -103,7 +103,7 @@ func TestQuotaStatus_Enabled(t *testing.T) {
 func TestQuotaStatus_NilStore(t *testing.T) {
 	t.Setenv("GOSO_QUOTA_DAY", "10")
 	var s *Store
-	st := s.QuotaStatus(time.Date(2026, 8, 26, 0, 0, 0, 0, time.UTC))
+	st := s.QuotaStatus(time.Date(2026, 8, 26, 0, 0, 0, 0, time.UTC), nil)
 	if !st.Enabled || st.RequestsToday != 0 || st.Day.Used != 0 || st.Day.Limit != 10 {
 		t.Fatalf("nil store %+v", st)
 	}

@@ -199,8 +199,8 @@ func NewRouter(opt Options) http.Handler {
 		chat = handleChat(opt.Store, opt.Meter)
 	}
 	aliasAPI(mux, "POST /api/chat", chat)
-	mux.HandleFunc("GET /api/usage", handleUsage(opt.Meter))
-	mux.HandleFunc("GET /api/quota", handleQuota(opt.Meter))
+	mux.HandleFunc("GET /api/usage", handleUsage(opt.Store, opt.Meter))
+	mux.HandleFunc("GET /api/quota", handleQuota(opt.Store, opt.Meter))
 	registerConfigRoutes(mux, opt)
 	registerConnectorRoutes(mux, opt)
 	registerCronRoutes(mux, opt)
@@ -1046,9 +1046,25 @@ func recordUsage(meter *billing.Store, agentID, provider string, u llm.Usage) {
 	meter.AddCall(agentID, provider, u.PromptTokens, u.CompletionTokens, u.Estimated)
 }
 
-func handleUsage(meter *billing.Store) http.HandlerFunc {
+// usageAgents is the agent set whose calls a caller may count: nil (every
+// agent) for a gateway operator, the tenant's own agents for everyone else.
+func usageAgents(st store.StoreIface, scope string) map[string]bool {
+	if scope == "" {
+		return nil
+	}
+	own := map[string]bool{}
+	if st != nil {
+		for _, a := range agentsInTenant(st.ListAgents(), scope) {
+			own[a.ID] = true
+		}
+	}
+	return own
+}
+
+func handleUsage(st store.StoreIface, meter *billing.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := billing.Query{
+			Agents:   usageAgents(st, requestScopeTenant(r)),
 			AgentID:  strings.TrimSpace(r.URL.Query().Get("agent_id")),
 			Provider: strings.TrimSpace(r.URL.Query().Get("provider")),
 		}
@@ -1074,9 +1090,9 @@ func handleUsage(meter *billing.Store) http.HandlerFunc {
 	}
 }
 
-func handleQuota(meter *billing.Store) http.HandlerFunc {
+func handleQuota(st store.StoreIface, meter *billing.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, meter.QuotaStatus(time.Now().UTC()))
+		writeJSON(w, http.StatusOK, meter.QuotaStatus(time.Now().UTC(), usageAgents(st, requestScopeTenant(r))))
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/llm"
 	"github.com/mqglobal/goso/gateway/internal/runservice"
 	"github.com/mqglobal/goso/gateway/internal/secrets"
+	"github.com/mqglobal/goso/gateway/internal/skill"
 	"github.com/mqglobal/goso/gateway/internal/store"
 )
 
@@ -419,6 +420,20 @@ func handleListAgentConnectors(opt Options) http.HandlerFunc {
 	}
 }
 
+// connectorInTenant reports whether a caller of tenant scope may call the named
+// connector: the built-in one belongs to everybody, a stored one to its tenant.
+func connectorInTenant(st store.StoreIface, name, scope string) bool {
+	name = strings.TrimSpace(name)
+	if name == builtin.ConnectorName {
+		return true
+	}
+	if st == nil {
+		return false
+	}
+	rec, err := st.GetConnector(name)
+	return err == nil && rec != nil && store.SameTenant(rec.TenantID, scope)
+}
+
 func handleToolInvoke(opt Options) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -440,10 +455,23 @@ func handleToolInvoke(opt Options) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "connector and tool are required")
 			return
 		}
-		ctx := r.Context()
+		// Built-in tools work in the caller's tenant. A session decides it only
+		// when the caller may use that session.
+		ctx := skill.WithTenant(r.Context(), requestTenant(r))
+		scope := requestScopeTenant(r)
+		if scope != "" && !connectorInTenant(opt.Store, body.Connector, scope) {
+			writeErr(w, http.StatusNotFound, "connector not found")
+			return
+		}
 		if sid := strings.TrimSpace(body.SessionID); sid != "" && opt.Store != nil {
-			if sess, err := opt.Store.GetSession(sid); err == nil && sess != nil {
-				ctx = agent.WithCallMeta(ctx, sess.AgentID, sess.ID, "session:"+sess.ID)
+			sess, err := opt.Store.GetSession(sid)
+			known := err == nil && sess != nil
+			if scope != "" && (!known || !store.SameTenant(sess.TenantID, scope)) {
+				writeErr(w, http.StatusNotFound, "session not found")
+				return
+			}
+			if known {
+				ctx = agent.WithCallMeta(skill.WithTenant(ctx, store.NormalizeTenant(sess.TenantID)), sess.AgentID, sess.ID, "session:"+sess.ID)
 			}
 		}
 		cr, err := opt.Runtime.CallTool(ctx, body.Connector, body.Tool, args)

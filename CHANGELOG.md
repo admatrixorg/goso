@@ -28,6 +28,12 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
   - `/api/approvals` (list, read and decide), for people and for issued API keys. An approval whose tenant is unknown is left to gateway operators.
   - `/api/import-export/{id}` and its rollback.
   - `/api/eventbus` and `/api/scheduler` count the work of every tenant, so they need a gateway operator.
+- Turns, direct tool calls, teams and usage totals follow the caller's tenant too:
+  - WebSocket `chat.abort` and `chat.session.status` look only at turns of the caller's tenant, also when two tenants use the same session key.
+  - `/api/tools/invoke` runs in the caller's tenant, or in the tenant of a session the caller may use, and reaches only connectors of that tenant.
+  - A team takes only agents of its tenant as lead or member, over WebSocket and `PUT /api/teams/{id}`.
+  - `/api/usage`, `/v1/usage` and `/api/quota` count the calls of the caller's own agents. A gateway operator still sees the whole gateway. The daily limit stays one limit for the gateway.
+  - `sessions.patch`, `sessions.delete` and `sessions.reset` over WebSocket need a member, as the HTTP routes already do. A viewer can still read.
 - `POST /api/users` without a password no longer panics, and generated passwords come from the system's secure random source instead of the clock.
 
 ### Fixed

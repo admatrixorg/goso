@@ -31,6 +31,9 @@ type Query struct {
 	Provider string
 	From     time.Time
 	To       time.Time
+	// Agents limits the result to calls of these agents. Nil means every
+	// agent; an empty set matches nothing.
+	Agents map[string]bool
 }
 
 // DayBucket is per-day aggregation (SPEC 010: tổng hợp theo agent/ngày).
@@ -258,6 +261,9 @@ func match(q Query, r Record) bool {
 		return false
 	}
 	if q.Provider != "" && r.Provider != q.Provider {
+		return false
+	}
+	if q.Agents != nil && !q.Agents[r.AgentID] {
 		return false
 	}
 	if !q.From.IsZero() && r.CreatedAt.Before(q.From) {
