@@ -342,7 +342,15 @@ func handleUserSearch(st store.StoreIface) http.HandlerFunc {
 		users := store.AuthUsers(st)
 		out := []map[string]any{}
 		if users != nil {
+			scope, err := userScopeFor(r)
+			if err != nil {
+				writeTenantsUnavailable(w)
+				return
+			}
 			for _, u := range users.ListAuthUsers() {
+				if !scope.canSee(u) {
+					continue
+				}
 				if q != "" && !strings.Contains(strings.ToLower(u.Email), q) && !strings.Contains(strings.ToLower(u.DisplayName), q) {
 					continue
 				}

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -10,7 +11,6 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/mqglobal/goso/gateway/internal/auth"
 	"github.com/mqglobal/goso/gateway/internal/store"
 	"github.com/mqglobal/goso/gateway/internal/tenant"
 )
@@ -130,57 +130,35 @@ func handleListDirectoryUsers(st store.StoreIface) http.HandlerFunc {
 			return
 		}
 		list := users.ListAuthUsers()
-		reg := tenant.DefaultRegistry()
-		who, hasWho := auth.IdentityFrom(r.Context())
-		restricted := hasWho && !who.IsOwner()
-		allowed := map[string]bool{}
-		if restricted && reg != nil {
-			for _, t := range reg.List("") {
-				row, gerr := reg.Get(t.ID)
-				if gerr != nil {
-					continue
-				}
-				for _, m := range row.Members {
-					if (who.Email != "" && strings.EqualFold(m.Subject, who.Email)) || (who.UserID != "" && m.Subject == who.UserID) {
-						allowed[row.ID] = true
-					}
-				}
-			}
-			if tid != "" && !allowed[tid] {
-				writeErr(w, http.StatusForbidden, "forbidden")
-				return
-			}
+		scope, err := userScopeFor(r)
+		if err != nil {
+			writeTenantsUnavailable(w)
+			return
+		}
+		if !scope.all && tid != "" && !scope.see[tid] {
+			writeErr(w, http.StatusForbidden, "forbidden")
+			return
 		}
 		out := []map[string]any{}
 		for _, u := range list {
 			view := userPublicView(u)
 			memberships := []map[string]any{}
-			if reg != nil {
-				for _, t := range reg.List("") {
-					if tid != "" && t.ID != tid {
-						continue
-					}
-					if restricted && !allowed[t.ID] {
-						continue
-					}
-					for _, m := range t.Members {
-						if strings.EqualFold(m.Subject, u.Email) || m.Subject == u.ID {
-							memberships = append(memberships, map[string]any{
-								"tenant_id": t.ID, "role": m.Role,
-								"display_name": firstNonEmpty(u.DisplayName, u.Email),
-							})
-						}
-					}
+			for _, row := range scope.rows {
+				if (tid != "" && row.ID != tid) || (!scope.all && !scope.see[row.ID]) {
+					continue
+				}
+				if role := rosterRole(row, u.Email, u.ID); role != "" {
+					memberships = append(memberships, map[string]any{
+						"tenant_id": row.ID, "role": role,
+						"display_name": firstNonEmpty(u.DisplayName, u.Email),
+					})
 				}
 			}
-			if len(memberships) == 0 {
+			if len(memberships) == 0 && scope.all {
 				// Directory rows carry display names for members that were
 				// imported without an account (see goso_users.json).
 				for _, rec := range loadGosoUsers() {
-					if restricted && !allowed[rec.Slug] {
-						continue
-					}
-					if rec.Email != "" && strings.EqualFold(rec.Email, u.Email) && (tid == "" || rec.Slug == tid) {
+					if rec.Email != "" && tenant.SameSubject(rec.Email, u.Email) && (tid == "" || rec.Slug == tid) {
 						memberships = append(memberships, map[string]any{
 							"tenant_id": rec.Slug, "role": rec.Role,
 							"display_name": firstNonEmpty(rec.DisplayName, u.DisplayName, u.Email),
@@ -188,7 +166,7 @@ func handleListDirectoryUsers(st store.StoreIface) http.HandlerFunc {
 					}
 				}
 			}
-			if len(memberships) == 0 && (tid != "" || restricted) {
+			if len(memberships) == 0 && (tid != "" || !scope.all) {
 				continue
 			}
 			view["memberships"] = memberships
@@ -205,8 +183,13 @@ func handleGetDirectoryUser(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		u, err := users.GetAuthUser(r.PathValue("id"))
+		scope, err := userScopeFor(r)
 		if err != nil {
+			writeTenantsUnavailable(w)
+			return
+		}
+		u, err := users.GetAuthUser(r.PathValue("id"))
+		if err != nil || !scope.canSee(u) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
@@ -239,6 +222,42 @@ func handleCreateDirectoryUser(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "email is required")
 			return
 		}
+		tid := strings.TrimSpace(body.TenantID)
+		role := strings.ToLower(strings.TrimSpace(body.Role))
+		if role == "" {
+			role = tenant.RoleMember
+		}
+		if role == "operator" {
+			role = tenant.RoleAdmin
+		}
+		scope, err := userScopeFor(r)
+		if err != nil {
+			writeTenantsUnavailable(w)
+			return
+		}
+		if !scope.all {
+			switch rank, ok := scope.manage[tid]; {
+			case tid == "":
+				writeErr(w, http.StatusBadRequest, "tenant_id is required")
+				return
+			case !ok:
+				writeErr(w, http.StatusForbidden, "you do not administer this tenant")
+				return
+			case roleRank(role) == 0:
+				writeErr(w, http.StatusBadRequest, "invalid role")
+				return
+			case roleRank(role) > rank:
+				writeErr(w, http.StatusForbidden, "cannot grant a role above your own")
+				return
+			case !validAddress(email):
+				writeErr(w, http.StatusBadRequest, "invalid email")
+				return
+			}
+		}
+		if scope.addressTaken(email) {
+			writeEmailTaken(w)
+			return
+		}
 		password := body.Password
 		generated := false
 		if len(password) < 8 {
@@ -260,23 +279,18 @@ func handleCreateDirectoryUser(st store.StoreIface) http.HandlerFunc {
 		})
 		if err != nil {
 			if err == store.ErrAuthUserExists {
-				writeJSON(w, http.StatusConflict, map[string]string{"code": "ALREADY_EXISTS", "error": "email already exists"})
+				writeEmailTaken(w)
 				return
 			}
 			writeErr(w, http.StatusInternalServerError, "create failed")
 			return
 		}
-		tid := strings.TrimSpace(body.TenantID)
-		role := strings.ToLower(strings.TrimSpace(body.Role))
-		if role == "" {
-			role = tenant.RoleMember
-		}
-		if role == "operator" {
-			role = tenant.RoleAdmin
-		}
 		if tid != "" {
 			if reg := tenant.DefaultRegistry(); reg != nil {
-				if _, _, err := reg.AddMember(tid, u.Email, role); err != nil && err != tenant.ErrMemberExists && err != tenant.ErrNotFound {
+				if _, _, err := reg.AddMember(tid, u.Email, role); err != nil && err != tenant.ErrMemberExists && (err != tenant.ErrNotFound || !scope.all) {
+					// Without its membership the account is of no use, and it
+					// would block the next attempt with the same address.
+					_ = users.DeleteAuthUser(u.ID)
 					writeErr(w, http.StatusBadRequest, err.Error())
 					return
 				}
@@ -304,11 +318,6 @@ func handlePatchDirectoryUser(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		cur, err := users.GetAuthUser(r.PathValue("id"))
-		if err != nil {
-			writeErr(w, http.StatusNotFound, "not found")
-			return
-		}
 		var body struct {
 			DisplayName *string `json:"display_name"`
 			Status      *string `json:"status"`
@@ -319,7 +328,39 @@ func handlePatchDirectoryUser(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "invalid json")
 			return
 		}
+		hash := ""
+		if body.Password != nil && *body.Password != "" {
+			if len(*body.Password) < 8 {
+				writeErr(w, http.StatusBadRequest, "password must be at least 8 characters")
+				return
+			}
+			h, herr := bcrypt.GenerateFromPassword([]byte(*body.Password), 12)
+			if herr != nil {
+				writeErr(w, http.StatusInternalServerError, "hash failed")
+				return
+			}
+			hash = string(h)
+		}
+		// Hashing is slow, so the account and the caller's reach are read after
+		// it: an older copy would undo a suspension made in the meantime.
+		scope, err := userScopeFor(r)
+		if err != nil {
+			writeTenantsUnavailable(w)
+			return
+		}
+		cur, err := users.GetAuthUser(r.PathValue("id"))
+		if err != nil || !scope.canSee(cur) {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		if !scope.canManage(cur) && cur.ID != scope.selfID {
+			writeErr(w, http.StatusForbidden, "this account also belongs to a tenant or role you do not administer")
+			return
+		}
 		next := *cur
+		if hash != "" {
+			next.PasswordHash = hash
+		}
 		if body.DisplayName != nil {
 			next.DisplayName = strings.TrimSpace(*body.DisplayName)
 		}
@@ -328,23 +369,34 @@ func handlePatchDirectoryUser(st store.StoreIface) http.HandlerFunc {
 		}
 		if body.Email != nil && strings.TrimSpace(*body.Email) != "" {
 			next.Email = strings.ToLower(strings.TrimSpace(*body.Email))
-		}
-		if body.Password != nil && *body.Password != "" {
-			if len(*body.Password) < 8 {
-				writeErr(w, http.StatusBadRequest, "password must be at least 8 characters")
-				return
+			if next.Email != strings.ToLower(cur.Email) {
+				if !scope.all && !validAddress(next.Email) {
+					writeErr(w, http.StatusBadRequest, "invalid email")
+					return
+				}
+				if scope.addressTaken(next.Email) {
+					writeEmailTaken(w)
+					return
+				}
 			}
-			hash, herr := bcrypt.GenerateFromPassword([]byte(*body.Password), 12)
-			if herr != nil {
-				writeErr(w, http.StatusInternalServerError, "hash failed")
-				return
-			}
-			next.PasswordHash = string(hash)
 		}
 		updated, err := users.UpdateAuthUser(next)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
+		}
+		if updated.Email != cur.Email {
+			// Member lists name people by email: without this the user would
+			// lose every tenant along with the old address.
+			if rerr := tenant.DefaultRegistry().RenameSubject(cur.Email, updated.Email); rerr != nil {
+				_, _ = users.UpdateAuthUser(*cur)
+				if errors.Is(rerr, tenant.ErrMemberExists) {
+					writeEmailTaken(w)
+					return
+				}
+				writeTenantErr(w, rerr)
+				return
+			}
 		}
 		writeJSON(w, http.StatusOK, userPublicView(updated))
 	}
@@ -357,31 +409,38 @@ func handleDeleteDirectoryUser(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		u, gerr := users.GetAuthUser(r.PathValue("id"))
-		if gerr != nil {
+		scope, err := userScopeFor(r)
+		if err != nil {
+			writeTenantsUnavailable(w)
+			return
+		}
+		u, err := users.GetAuthUser(r.PathValue("id"))
+		if err != nil || !scope.canSee(u) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
+		}
+		if !scope.canManage(u) {
+			writeErr(w, http.StatusForbidden, "this account also belongs to a tenant or role you do not administer")
+			return
+		}
+		if sessions := store.AuthSessions(st); sessions != nil {
+			if err := sessions.DeleteAuthSessionsForUser(u.ID); err != nil {
+				writeErr(w, http.StatusInternalServerError, "delete failed")
+				return
+			}
 		}
 		if err := users.DeleteAuthUser(u.ID); err != nil {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
 		// A deleted account must not stay on any tenant roster.
-		if reg := tenant.DefaultRegistry(); reg != nil {
-			for _, t := range reg.List("") {
-				row, rerr := reg.Get(t.ID)
-				if rerr != nil {
-					continue
-				}
-				for _, m := range row.Members {
-					if m.Subject == u.ID || (u.Email != "" && strings.EqualFold(m.Subject, u.Email)) {
-						_, _, _ = reg.RemoveMember(row.ID, m.ID, m.Subject)
-					}
+		reg := tenant.DefaultRegistry()
+		for _, row := range scope.rows {
+			for _, m := range row.Members {
+				if memberIs(m, u.Email, u.ID) {
+					_, _, _ = reg.RemoveMember(row.ID, m.ID, m.Subject)
 				}
 			}
-		}
-		if sessions := store.AuthSessions(st); sessions != nil {
-			_ = sessions.DeleteAuthSessionsForUser(u.ID)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	}
@@ -394,7 +453,7 @@ func handleGoClawTenantUsers(st store.StoreIface) http.HandlerFunc {
 		users := store.AuthUsers(st)
 		out := []map[string]any{}
 		if reg != nil {
-			row, err := reg.Get(tid)
+			row, err := reg.Fresh(tid)
 			if err == nil {
 				for _, m := range row.Members {
 					label := ""

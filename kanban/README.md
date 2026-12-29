@@ -14,7 +14,7 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 
 | `main` | PR đã gộp 7 ngày | PR đang mở | Doing / WIP | Điểm nghẽn |
 | --- | --- | --- | --- | --- |
-| [`8e588eb`](https://github.com/admatrixorg/goso/commit/8e588eb) | `63` | `4` | `1/4` | **In Review 3/4** |
+| [`8e588eb`](https://github.com/admatrixorg/goso/commit/8e588eb) | `63` | `4` | `1/4` | **In Review 4/4** |
 
 > **Điểm nghẽn số 1:** Không còn PR SPEC 190 mở; 4 PR cũ từ tháng 11. Phần kỹ thuật hai lớp đã xong — chờ external: soak 24h (T11), traffic thật (T13), chìa org/responder (T01).
 
@@ -23,7 +23,7 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 ```mermaid
 flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
-  DOING --> REVIEW["In Review\n3 / WIP 4"]
+  DOING --> REVIEW["In Review\n4 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
   REVIEW --> DONE["Done\n47 thẻ"]
   BLOCKED --> DONE
@@ -41,7 +41,7 @@ flowchart LR
 <tr>
 <th align="left" width="20%" bgcolor="#f5f5f4">📋 To Do<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
-<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>3/4</sub></th>
+<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>4/4</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>47</sub></th>
 </tr>
@@ -58,6 +58,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/187">#187</a></strong> · SPEC SPEC 190 T10<br>feat(store): verify độ phủ timestamptz + FK 7→11 trên prod (SPEC 190 T10 giai đoạn 2)<br><sub>Lead · chờ CI — verify timestamptz · UNKNOWN · <code>feat/190-timestamptz-verify</code></sub><br><sub>➡️ CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/174">#174</a></strong> · SPEC SPEC 190<br>docs(190): intent, spec, plan cho hai lớp cuối — việc thật + hệ sinh thái<br><sub>Lead · chờ review — 13 ticket Lớp A + Lớp B · UNKNOWN · <code>docs/190-final-layers</code></sub><br><sub>➡️ Review graph + seam rồi gộp để mở đường implement</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/10">#10</a></strong> ⚠️<br>Trò chuyện: Project section above recent conversations<br><sub>admatrixmdp · đứng từ 12/11 · <code>cursor/chat-project-sidebar-a600</code></sub><br><sub>➡️ Xem lại giao diện rồi gộp hoặc đóng</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/201">#201</a></strong><br>fix(auth): keep tenant admins inside their own tenants<br><sub>admatrixmdp · Chờ CI và PO duyệt · <code>fix/tenant-permission-boundaries</code></sub><br><sub>➡️ PO duyệt, rồi đưa lên cả hai gateway và thử lại</sub></p>
 </td>
 <td valign="top" width="20%">
 

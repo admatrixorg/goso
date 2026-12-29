@@ -16,6 +16,12 @@ type registryDB interface {
 	PutTenantRegistry(store.TenantRegistryRow) error
 }
 
+// registryReader is the SQL read path behind Fresh and Reload.
+type registryReader interface {
+	ListTenantRegistry() ([]store.TenantRegistryRow, error)
+	GetTenantRegistry(id string) (store.TenantRegistryRow, error)
+}
+
 // tenantRegistryLogf writes registry failures. The format is
 // "goso tenant registry: <op> failed class=<class>". Both tokens come from
 // a fixed set. Slugs, names, and member labels are not passed in.
@@ -44,6 +50,91 @@ func Load(st store.StoreIface) (*Registry, error) {
 		return nil, ErrLoad
 	}
 	return reg, nil
+}
+
+// Fresh returns a tenant with members as stored now. Another gateway process
+// on the same database may have changed it since this one loaded its cache, so
+// access checks read it here. Without SQL storage the cache is the store.
+func (r *Registry) Fresh(id string) (Public, error) {
+	if r == nil {
+		return Public{}, ErrNotFound
+	}
+	db, ok := r.save.(registryReader)
+	if !ok {
+		return r.Get(id)
+	}
+	id = resourceID(id)
+	if id == "" {
+		return Public{}, ErrNotFound
+	}
+	row, err := db.GetTenantRegistry(id)
+	if errors.Is(err, store.ErrNotFound) {
+		if id == Default {
+			return r.Get(id)
+		}
+		return Public{}, ErrNotFound
+	}
+	if err == nil {
+		var rec *record
+		if rec, _, err = recordFromRow(row); err == nil {
+			return rec.public(true), nil
+		}
+	}
+	logTenantRegistry("load", err)
+	return Public{}, ErrLoad
+}
+
+// Reload replaces the cached rows with the stored ones. The cache is unchanged
+// when the read fails.
+func (r *Registry) Reload() error {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.reload(); err != nil {
+		logTenantRegistry("load", err)
+		return ErrLoad
+	}
+	return nil
+}
+
+// catchUp runs before every change, with r.mu held. A write saves a whole
+// tenant row, so one made from a stale cache would undo what another gateway
+// process saved. The change is refused when the read fails.
+func (r *Registry) catchUp(op string) error {
+	if err := r.reload(); err != nil {
+		logTenantRegistry(op, err)
+		return ErrStore
+	}
+	return nil
+}
+
+func (r *Registry) reload() error {
+	db, ok := r.save.(registryReader)
+	if !ok {
+		return nil
+	}
+	rows, err := db.ListTenantRegistry()
+	if err != nil {
+		return err
+	}
+	next, err := registryFromRows(rows, r.save)
+	if err != nil {
+		return err
+	}
+	stored := false
+	for _, row := range rows {
+		stored = stored || strings.TrimSpace(row.ID) == Default
+	}
+	if !stored {
+		next.rows[Default] = r.rows[Default]
+	}
+	r.rows = next.rows
+	if n := next.seq.Load(); n > r.seq.Load() {
+		r.seq.Store(n)
+	}
+	return nil
 }
 
 func registrySQL(st store.StoreIface) *store.SQLiteStore {
@@ -211,7 +302,7 @@ func logTenantRegistry(op string, err error) {
 
 func safeTenantLogOp(op string) string {
 	switch op {
-	case "load", "create", "status", "member_add", "member_role", "member_remove":
+	case "load", "create", "status", "member_add", "member_role", "member_rename", "member_remove":
 		return op
 	default:
 		return "op"

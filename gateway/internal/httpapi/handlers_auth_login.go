@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -93,44 +94,58 @@ func loginTenantFor(email, userID string) (loginTenant, bool) {
 	if reg == nil {
 		return loginTenant{}, false
 	}
-	var fallback *loginTenant
+	var owned, listed *loginTenant
 	for _, t := range reg.List("") {
 		row, gerr := reg.Get(t.ID)
 		if gerr != nil || row.Status != tenant.StatusActive {
 			continue
 		}
-		for _, m := range row.Members {
-			if !strings.EqualFold(m.Subject, email) && m.Subject != userID {
-				continue
-			}
-			candidate := loginTenant{ID: row.ID, Slug: row.ID, Name: row.Name, Role: m.Role}
-			if m.Role == tenant.RoleOwner {
-				return candidate, true
-			}
-			if fallback == nil {
-				c := candidate
-				fallback = &c
-			}
+		role := rosterRole(row, email, userID)
+		if role == "" {
+			continue
+		}
+		candidate := loginTenant{ID: row.ID, Slug: row.ID, Name: row.Name, Role: role}
+		switch {
+		case role == tenant.RoleOwner && tenant.IsSystem(row.ID):
+			// Owning a customer tenant as well must not take the gateway away.
+			return candidate, true
+		case role == tenant.RoleOwner && owned == nil:
+			owned = &candidate
+		case listed == nil:
+			listed = &candidate
 		}
 	}
-	if fallback != nil {
-		return *fallback, true
+	if owned != nil {
+		return *owned, true
+	}
+	if listed != nil {
+		return *listed, true
 	}
 	return loginTenant{}, false
 }
 
-// operatorTenantFor is loginTenantFor for accounts configured through the
-// environment. They run the gateway and need no membership, so they fall back
-// to the master tenant. Never use it for accounts held in the store.
-func operatorTenantFor(acc loginAccount) loginTenant {
-	if tn, ok := loginTenantFor(acc.email, acc.id); ok {
-		return tn
-	}
-	return loginTenant{ID: "master", Slug: "master", Name: "Master", Role: tenant.RoleOwner}
+// operatorTenant is where accounts configured through the environment sign in.
+// They run the gateway: no membership gives them that access or takes it away.
+func operatorTenant() loginTenant {
+	return loginTenant{ID: tenant.Operators, Slug: tenant.Operators, Name: "Master", Role: tenant.RoleOwner}
 }
 
-// issueToken returns a per-user session token. The admin token stays a
-// break-glass fallback when sessions cannot be written.
+// matches reports a sign-in name of the account: its email, or the part of the
+// email before the @.
+func (a loginAccount) matches(name string) bool {
+	return name == a.email || name == strings.Split(a.email, "@")[0]
+}
+
+// operatorLoginName reports a sign-in name that belongs to a configured
+// account. No stored account may take one.
+func operatorLoginName(name string) bool {
+	for _, acc := range configuredLoginAccounts() {
+		if acc.matches(name) {
+			return true
+		}
+	}
+	return false
+}
 
 // Login is rate limited per email+IP so password guessing cannot spin.
 const (
@@ -183,13 +198,19 @@ func loginLockedByDB(u *store.AuthUser) bool {
 	return u != nil && u.FailedCount >= loginLockThreshold && !u.UpdatedAt.IsZero() && time.Since(u.UpdatedAt) < loginLockDuration
 }
 
-func issueToken(st store.StoreIface, userID, email string, tn loginTenant) string {
-	if sessions := store.AuthSessions(st); sessions != nil {
-		if token, _, err := sessions.CreateAuthSession(userID, email, tn.ID, tn.Role, loginSessionTTL); err == nil && token != "" {
-			return token
-		}
+// issueToken opens a session and returns its token. It reports false when the
+// session cannot be written; the caller decides what that means.
+func issueToken(st store.StoreIface, userID, email string, tn loginTenant) (string, bool) {
+	sessions := store.AuthSessions(st)
+	if sessions == nil {
+		return "", false
 	}
-	return strings.TrimSpace(os.Getenv("GOSO_ADMIN_TOKEN"))
+	token, _, err := sessions.CreateAuthSession(userID, email, tn.ID, tn.Role, loginSessionTTL)
+	if err != nil || token == "" {
+		log.Printf("goso login: session write failed")
+		return "", false
+	}
+	return token, true
 }
 
 func handleAuthLogin(st store.StoreIface) http.HandlerFunc {
@@ -222,6 +243,30 @@ func handleAuthLogin(st store.StoreIface) http.HandlerFunc {
 			return
 		}
 
+		// Configured operators come first, so a stored account with the same
+		// address cannot keep them out.
+		for _, acc := range configuredLoginAccounts() {
+			if !acc.matches(email) || !security.Equal(pass, acc.pass) {
+				continue
+			}
+			loginClearFail(email)
+			tn := operatorTenant()
+			token, ok := issueToken(st, acc.id, acc.email, tn)
+			if !ok {
+				// Break-glass: an operator already holds full access, and must
+				// be able to sign in to repair a store that refuses writes.
+				token = admin
+			}
+			writeJSON(w, http.StatusOK, loginResponse{
+				AccessToken: token,
+				TokenType:   "bearer",
+				ExpiresIn:   int(loginSessionTTL.Seconds()),
+				User:        loginUser{ID: acc.id, Email: acc.email},
+				Tenant:      tn,
+			})
+			return
+		}
+
 		if users := store.AuthUsers(st); users != nil {
 			if u, err := users.GetAuthUserByEmail(email); err == nil && u != nil {
 				if u.Status != store.AuthUserActive {
@@ -243,36 +288,27 @@ func handleAuthLogin(st store.StoreIface) http.HandlerFunc {
 				}
 				_ = users.ResetAuthUserFailure(u.ID)
 				loginClearFail(email)
+				// Every request checks the session against the stored tenant, so
+				// a failed reload here cannot grant access.
+				_ = tenant.DefaultRegistry().Reload()
 				membership, ok := loginTenantFor(u.Email, u.ID)
 				if !ok {
 					writeErr(w, http.StatusForbidden, "account has no active organization")
 					return
 				}
+				token, ok := issueToken(st, u.ID, u.Email, membership)
+				if !ok {
+					writeErr(w, http.StatusServiceUnavailable, "cannot sign in right now, try again later")
+					return
+				}
 				writeJSON(w, http.StatusOK, loginResponse{
-					AccessToken: issueToken(st, u.ID, u.Email, membership),
+					AccessToken: token,
 					TokenType:   "bearer",
 					ExpiresIn:   int(loginSessionTTL.Seconds()),
 					User:        loginUser{ID: u.ID, Email: u.Email, DisplayName: u.DisplayName},
 					Tenant:      membership,
 				})
 				return
-			}
-		}
-
-		for _, acc := range configuredLoginAccounts() {
-			if email == acc.email || email == strings.Split(acc.email, "@")[0] {
-				if security.Equal(pass, acc.pass) {
-					loginClearFail(email)
-					membership := operatorTenantFor(acc)
-					writeJSON(w, http.StatusOK, loginResponse{
-						AccessToken: issueToken(st, acc.id, acc.email, membership),
-						TokenType:   "bearer",
-						ExpiresIn:   int(loginSessionTTL.Seconds()),
-						User:        loginUser{ID: acc.id, Email: acc.email},
-						Tenant:      membership,
-					})
-					return
-				}
 			}
 		}
 

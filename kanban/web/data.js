@@ -986,6 +986,24 @@ window.KANBAN_DATA = {
       "group_label": "Gộp trong 7 ngày",
       "next_step": "",
       "note": "Đăng nhập: không thuộc tổ chức đang mở nào thì từ chối"
+    },
+    {
+      "id": "#201",
+      "title": "fix(auth): keep tenant admins inside their own tenants",
+      "column": "review",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/201",
+      "kind": "pr",
+      "stream": "sua-loi",
+      "spec": "",
+      "head": "fix/tenant-permission-boundaries",
+      "mergeable": "",
+      "status": "Chờ CI và PO duyệt",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "PO duyệt, rồi đưa lên cả hai gateway và thử lại",
+      "note": "Quản trị viên một tổ chức không còn chạm được vào tổ chức khác"
     }
   ]
 };

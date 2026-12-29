@@ -6,8 +6,9 @@ import (
 )
 
 // Identity is the signed-in user a session token resolves to. TenantID is
-// the tenant that user chose at login; Owner allows switching to another
-// tenant through the tenant header, the way GoClaw's master scope does.
+// the tenant that user chose at login and Role is the role in that tenant.
+// Owner marks a gateway operator, who may switch to another tenant through the
+// tenant header. The role "owner" alone does not: it covers one tenant.
 type Identity struct {
 	UserID   string
 	Email    string
@@ -36,9 +37,9 @@ func IdentityFrom(ctx context.Context) (Identity, bool) {
 	return id, true
 }
 
-// IsOwner reports a role that may read every tenant.
+// IsOwner reports a gateway operator, who may read and change every tenant.
 func (i Identity) IsOwner() bool {
-	return i.Owner || strings.EqualFold(strings.TrimSpace(i.Role), "owner")
+	return i.Owner
 }
 
 // SessionGate resolves a session token into an Identity.
