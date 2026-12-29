@@ -40,18 +40,24 @@ func DayLimit() int {
 
 // TodayTotals aggregates usage for the UTC calendar day containing now.
 func (s *Store) TodayTotals(now time.Time) Summary {
+	return s.todayTotals(now, nil)
+}
+
+func (s *Store) todayTotals(now time.Time, agents map[string]bool) Summary {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	} else {
 		now = now.UTC()
 	}
 	from := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	return s.Query(Query{From: from, To: from.Add(24 * time.Hour)})
+	return s.Query(Query{From: from, To: from.Add(24 * time.Hour), Agents: agents})
 }
 
-// QuotaStatus builds the GET /api/quota payload for the UTC day of now.
-func (s *Store) QuotaStatus(now time.Time) QuotaStatus {
-	today := s.TodayTotals(now)
+// QuotaStatus builds the GET /api/quota payload for the UTC day of now. Agents
+// limits the usage shown the way Query.Agents does; the limit itself stays the
+// one cap of the gateway.
+func (s *Store) QuotaStatus(now time.Time, agents map[string]bool) QuotaStatus {
+	today := s.todayTotals(now, agents)
 	limit := DayLimit()
 	return QuotaStatus{
 		Enabled:           limit > 0,

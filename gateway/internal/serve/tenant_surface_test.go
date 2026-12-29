@@ -65,17 +65,22 @@ func TestSocketSessionPatchStaysInTheCallersTenant(t *testing.T) {
 		other := e.session(e.agent("globex", "globex-bot"), "other")
 		for role, token := range e.tenantCallers() {
 			w, _ := e.wsAs(token)
+			// A viewer changes no session at all, not even in its own tenant.
+			code, label := "NOT_FOUND", "by "+role
+			if role == "viewer" {
+				code, label = "FORBIDDEN", e.label(own.ID)
+			}
 			r := w.call("sessions.patch", map[string]any{"sessionId": other.ID, "label": "taken by " + role, "archived": true})
-			if r.OK || r.Error.Code != "NOT_FOUND" {
+			if r.OK || r.Error.Code != code {
 				t.Errorf("%s patched a session of another tenant: ok=%v code=%q", role, r.OK, r.Error.Code)
 			}
 			if got := e.label(other.ID); got != "other" {
 				t.Fatalf("%s renamed a session of another tenant to %q", role, got)
 			}
-			if r := w.call("sessions.patch", map[string]any{"sessionId": own.ID, "label": "by " + role}); !r.OK {
-				t.Errorf("%s cannot patch a session of its own tenant: %s", role, r.Error.Code)
+			if r := w.call("sessions.patch", map[string]any{"sessionId": own.ID, "label": "by " + role}); r.OK != (role != "viewer") {
+				t.Errorf("%s patches a session of its own tenant: ok=%v %s", role, r.OK, r.Error.Code)
 			}
-			if got := e.label(own.ID); got != "by "+role {
+			if got := e.label(own.ID); got != label {
 				t.Errorf("%s: own session is labelled %q", role, got)
 			}
 		}

@@ -30,8 +30,8 @@ func registerGoClawCompatRoutes(mux *http.ServeMux, opt Options) {
 	mux.HandleFunc("GET /v1/memory/documents", handleGoClawMemoryDocuments(st))
 	mux.HandleFunc("GET /v1/channels/instances", handleGoClawChannelInstances(st))
 	mux.HandleFunc("GET /v1/channels/instances/{id}", handleGoClawChannelInstance(st))
-	mux.HandleFunc("GET /v1/usage", handleUsage(opt.Meter))
-	mux.HandleFunc("GET /v1/usage/summary", handleGoClawUsageSummary(opt.Meter))
+	mux.HandleFunc("GET /v1/usage", handleUsage(opt.Store, opt.Meter))
+	mux.HandleFunc("GET /v1/usage/summary", handleGoClawUsageSummary(opt.Store, opt.Meter))
 	mux.HandleFunc("GET /v1/stats", handleGoClawStats())
 	mux.HandleFunc("GET /v1/tts/capabilities", handleGoClawTTSCaps())
 	mux.HandleFunc("GET /v1/storage/files", remapJSON(handleStorageList(), func(m map[string]any) map[string]any {
@@ -171,7 +171,7 @@ func channelInstanceView(cfg *store.ChannelConfig) map[string]any {
 	}
 }
 
-func handleGoClawUsageSummary(meter *billing.Store) http.HandlerFunc {
+func handleGoClawUsageSummary(gw store.StoreIface, meter *billing.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// The usage page reads current and previous windows with token, cost and
 		// duration counters. The billing meter stays the fallback for tenants
@@ -204,7 +204,7 @@ func handleGoClawUsageSummary(meter *billing.Store) http.HandlerFunc {
 			return
 		}
 		rec := httptest.NewRecorder()
-		handleUsage(meter)(rec, r)
+		handleUsage(gw, meter)(rec, r)
 		var raw map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &raw)
 		total := 0

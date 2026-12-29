@@ -111,7 +111,8 @@ func handleGetTeam(st store.StoreIface) http.HandlerFunc {
 func handleUpdateTeam(st store.StoreIface, ev *eventstore.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimSpace(r.PathValue("id"))
-		if _, err := teamVisible(st, id, requestTenant(r)); err != nil {
+		cur, err := teamVisible(st, id, requestTenant(r))
+		if err != nil {
 			writeErr(w, http.StatusNotFound, "team not found")
 			return
 		}
@@ -122,6 +123,12 @@ func handleUpdateTeam(st store.StoreIface, ev *eventstore.Store) http.HandlerFun
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeErr(w, http.StatusBadRequest, "invalid json")
 			return
+		}
+		if lead := strings.TrimSpace(body.LeadAgentID); lead != "" && lead != cur.LeadAgentID {
+			if _, err := agentVisible(st, lead, requestTenant(r)); err != nil {
+				writeErr(w, http.StatusBadRequest, "lead agent not found")
+				return
+			}
 		}
 		t, err := st.UpdateTeam(store.Team{ID: id, Name: body.Name, LeadAgentID: body.LeadAgentID})
 		if err != nil {

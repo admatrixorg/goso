@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,7 +37,9 @@ func handleGoClawChat(ctx context.Context, w *wsWriter, st store.StoreIface, pro
 			if key == "" {
 				n = hub.StopAllSessions()
 			} else {
-				n = hub.StopAll(key)
+				for _, k := range wsTurnKeys(st, wsStateFromCtx(ctx), key) {
+					n += hub.StopAll(k)
+				}
 			}
 		}
 		return writeGoClaw(w, req.ID, map[string]any{"stopped": n, "ok": true})
@@ -53,7 +56,11 @@ func handleGoClawChat(ctx context.Context, w *wsWriter, st store.StoreIface, pro
 		var runID string
 		ok := false
 		if hub != nil {
-			runID, ok = hub.Abort(key)
+			for _, k := range wsTurnKeys(st, wsStateFromCtx(ctx), key) {
+				if runID, ok = hub.Abort(k); ok {
+					break
+				}
+			}
 		}
 		if !ok && st != nil && key != "" {
 			tenant := wsIdentityTenant(wsStateFromCtx(ctx))
@@ -76,7 +83,11 @@ func handleGoClawChat(ctx context.Context, w *wsWriter, st store.StoreIface, pro
 		key := strings.TrimSpace(p.SessionKey)
 		status := runhub.Status{}
 		if hub != nil {
-			status = hub.Status(key)
+			for _, k := range wsTurnKeys(st, wsStateFromCtx(ctx), key) {
+				if status = hub.Status(k); status.Running {
+					break
+				}
+			}
 		}
 		if !status.Running && st != nil && key != "" {
 			tenant := wsIdentityTenant(wsStateFromCtx(ctx))
@@ -98,6 +109,33 @@ func handleGoClawChat(ctx context.Context, w *wsWriter, st store.StoreIface, pro
 	default:
 		return writeGoClawErr(w, req.ID, "NOT_IMPLEMENTED", req.Method+" is not implemented on GOSO WS")
 	}
+}
+
+// turnKey names a session's turns in the hub. Session keys are free text that
+// two tenants may both use, so the tenant is part of the name.
+func turnKey(tid, sessionKey string) string {
+	return store.NormalizeTenant(tid) + "\x00" + sessionKey
+}
+
+// wsTurnKeys lists the hub names a caller may look up for a session key: its own
+// tenant's, and for a gateway operator those of every tenant using that key.
+func wsTurnKeys(st store.StoreIface, state *wsConnState, sessionKey string) []string {
+	if scope := wsScopeTenant(state); scope != "" {
+		return []string{turnKey(scope, sessionKey)}
+	}
+	keys := []string{turnKey(wsIdentityTenant(state), sessionKey)}
+	if st == nil {
+		return keys
+	}
+	for _, s := range st.ListSessions() {
+		if s == nil || s.Label != sessionKey {
+			continue
+		}
+		if k := turnKey(s.TenantID, sessionKey); !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
 }
 
 func writeGoClawEvent(target any, event string, payload any) error {
@@ -240,7 +278,7 @@ func goclawChatSend(ctx context.Context, w *wsWriter, st store.StoreIface, provi
 		return writeGoClawErr(w, req.ID, "INVALID_REQUEST", "mode must be queue, followup or interrupt")
 	}
 	debounce := time.Duration(p.DebounceMS) * time.Millisecond
-	sub, err := hub.SubmitWith(ctx, sessionKey, runID, runhub.SubmitOptions{Mode: mode, Debounce: debounce}, func(runCtx context.Context) {
+	sub, err := hub.SubmitWith(ctx, turnKey(tenantID, sessionKey), runID, runhub.SubmitOptions{Mode: mode, Debounce: debounce}, func(runCtx context.Context) {
 		onTool := func(ev pipeline.ToolEvent) {
 			switch ev.Phase {
 			case pipeline.ToolEventCall:

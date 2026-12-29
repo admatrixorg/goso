@@ -1039,6 +1039,24 @@
       "group_label": null,
       "next_step": "Gộp sau PR 202; PO duyệt rồi đưa lên cả hai gateway",
       "note": "Phiên, liên kết trợ lý, yêu cầu duyệt, lượt dùng và gói xuất nhập chỉ theo tổ chức của người gọi"
+    },
+    {
+      "id": "#204",
+      "title": "fix(auth): keep turns, tool calls, teams and usage in the caller's tenant",
+      "column": "review",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/204",
+      "kind": "pr",
+      "stream": "sua-loi",
+      "spec": "",
+      "head": "fix/tenant-session-and-usage-scope",
+      "mergeable": "",
+      "status": "Chờ PR 201, PR 202, PR 203, CI và PO duyệt",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp sau PR 203; PO duyệt rồi đưa lên cả hai gateway",
+      "note": "Lượt chat, gọi công cụ, nhóm trợ lý và số lượt dùng chỉ theo tổ chức của người gọi; tài khoản chỉ xem không đổi được phiên"
     }
   ]
 }

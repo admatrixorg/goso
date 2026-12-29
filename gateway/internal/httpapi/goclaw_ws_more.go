@@ -251,6 +251,9 @@ func wsTeamCreate(conn *websocket.Conn, st store.StoreIface, req goclawReq, tnt 
 	if st == nil || name == "" {
 		return writeGoClawErr(conn, req.ID, "INVALID", "name is required")
 	}
+	if lead != "" && !wsAgentAllowed(st, lead, tnt) {
+		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "agent not found")
+	}
 	owner := tnt
 	if owner == "" {
 		owner = tenant.Default
@@ -285,8 +288,11 @@ func wsTeamUpdate(conn *websocket.Conn, st store.StoreIface, req goclawReq, tnt 
 	if strings.TrimSpace(p.Name) != "" {
 		t.Name = strings.TrimSpace(p.Name)
 	}
-	if strings.TrimSpace(p.LeadAgentID) != "" {
-		t.LeadAgentID = strings.TrimSpace(p.LeadAgentID)
+	if lead := strings.TrimSpace(p.LeadAgentID); lead != "" && lead != t.LeadAgentID {
+		if !wsAgentAllowed(st, lead, tnt) {
+			return writeGoClawErr(conn, req.ID, "NOT_FOUND", "agent not found")
+		}
+		t.LeadAgentID = lead
 	}
 	updated, err := st.UpdateTeam(*t)
 	if err != nil {
@@ -332,6 +338,9 @@ func wsTeamMemberAdd(conn *websocket.Conn, st store.StoreIface, req goclawReq, t
 	}
 	if !wsTeamAllowed(st, tid, tnt) {
 		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "team not found")
+	}
+	if !wsAgentAllowed(st, aid, tnt) {
+		return writeGoClawErr(conn, req.ID, "NOT_FOUND", "agent not found")
 	}
 	role := strings.TrimSpace(p.Role)
 	if role == "" {
@@ -643,15 +652,7 @@ func wsApprovalDecide(conn *websocket.Conn, req goclawReq, tnt, want string) err
 func wsUsageSummary(conn *websocket.Conn, st store.StoreIface, req goclawReq, tnt string) error {
 	total := 0
 	if wsD.Meter != nil {
-		if tnt == "" {
-			total = wsD.Meter.Query(billing.Query{}).Calls
-		} else if st != nil {
-			for _, a := range st.ListAgents() {
-				if store.SameTenant(a.TenantID, tnt) {
-					total += wsD.Meter.Query(billing.Query{AgentID: a.ID}).Calls
-				}
-			}
-		}
+		total = wsD.Meter.Query(billing.Query{Agents: usageAgents(st, tnt)}).Calls
 	}
 	return writeGoClaw(conn, req.ID, map[string]any{"byAgent": map[string]any{}, "totalRecords": total})
 }
