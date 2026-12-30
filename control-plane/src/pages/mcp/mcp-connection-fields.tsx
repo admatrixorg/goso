@@ -19,10 +19,12 @@ const TRANSPORTS = [
 
 interface McpConnectionFieldsProps {
   form: UseFormReturn<MCPFormData>;
+  /** stdio starts a command on the gateway host, which only an operator may choose. */
+  allowStdio: boolean;
 }
 
 /** Renders transport selector plus stdio command/args or HTTP url/headers fields. */
-export function McpConnectionFields({ form }: McpConnectionFieldsProps) {
+export function McpConnectionFields({ form, allowStdio }: McpConnectionFieldsProps) {
   const { t } = useTranslation("mcp");
   const { register, watch, setValue, formState: { errors } } = form;
   const transport = watch("transport");
@@ -55,7 +57,7 @@ export function McpConnectionFields({ form }: McpConnectionFieldsProps) {
       <div className="grid gap-1.5">
         <Label>{t("form.transport")}</Label>
         <div className="flex gap-2">
-          {TRANSPORTS.map((tr) => (
+          {TRANSPORTS.filter((tr) => allowStdio || tr.value !== "stdio").map((tr) => (
             <Button
               key={tr.value}
               type="button"

@@ -121,7 +121,7 @@ func handleImportExportImport(opt Options) http.HandlerFunc {
 		}
 		load := opt.Portable.Import
 		if requestScopeTenant(r) != "" {
-			load = opt.Portable.ImportWithoutGatewayEnv
+			load = opt.Portable.ImportForTenant
 		}
 		job, err := load(requestTenant(r), body.Archive, body.Conflict, body.DryRun)
 		if err != nil {

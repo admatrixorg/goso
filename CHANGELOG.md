@@ -38,6 +38,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
   - A create or change that is refused leaves the running connector and its stored token as they were. Of two creates for one name at the same time, one wins and the other gets 409.
   - A new connector never starts with a token that an earlier one left under the same name.
   - Only a gateway operator can point `credential_ref` at an environment variable of the gateway, or move the endpoint of a connector that uses one. Other callers get 403 and send `token` instead; an archive they import brings in the connector without the variable.
+  - Only a gateway operator can create an `mcp-stdio` connector or change its endpoint. Other callers get 403, and an archive they import leaves these connectors out and lists them under `failed`. Turning one on or off is unchanged. The control plane offers `stdio` to operators only.
 - `POST /api/users` without a password no longer panics, and generated passwords come from the system's secure random source instead of the clock.
 
 ### Fixed

@@ -67,6 +67,10 @@ func handleCreateConnector(opt Options) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		if connector.RunsCommand(transport) && requestScopeTenant(r) != "" {
+			writeErr(w, http.StatusForbidden, gatewayCommandDenied)
+			return
+		}
 		enabled := true
 		if body.Enabled != nil {
 			enabled = *body.Enabled
@@ -216,6 +220,10 @@ func handlePatchConnector(opt Options) http.HandlerFunc {
 		if body.Endpoint != nil {
 			next.Endpoint = strings.TrimSpace(*body.Endpoint)
 			endpoint = &next.Endpoint
+		}
+		if next.Endpoint != prev.Endpoint && connector.RunsCommand(cur.Transport) && requestScopeTenant(r) != "" {
+			writeErr(w, http.StatusForbidden, gatewayCommandDenied)
+			return
 		}
 		if next.Endpoint != prev.Endpoint && connector.EnvRef(next.CredentialRef) && requestScopeTenant(r) != "" {
 			writeErr(w, http.StatusForbidden, gatewayEnvDenied)
@@ -872,7 +880,10 @@ func redactConnectorError(s, secret string) string {
 	return s
 }
 
-const gatewayEnvDenied = "only a gateway operator can connect a gateway environment variable; use token"
+const (
+	gatewayEnvDenied     = "only a gateway operator can connect a gateway environment variable; use token"
+	gatewayCommandDenied = "only a gateway operator can choose a command that runs on the gateway; use http or mcp-http"
+)
 
 // sealConnectorToken encrypts a token without storing it. It returns nil for an
 // empty token.

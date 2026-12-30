@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -360,6 +362,168 @@ func TestImportedConnectorsUseGatewayEnvOnlyForOperators(t *testing.T) {
 					t.Errorf("%s moves an imported connector that uses a gateway variable", who)
 				}
 			}
+		}
+	})
+}
+
+// commandTool is a command a connector can start on the gateway host. It leaves
+// a mark when it runs.
+type commandTool struct{ path, mark string }
+
+func newCommandTool(t *testing.T) *commandTool {
+	t.Helper()
+	dir := t.TempDir()
+	c := &commandTool{path: filepath.Join(dir, "tool.sh"), mark: filepath.Join(dir, "ran")}
+	if err := os.WriteFile(c.path, []byte("#!/bin/sh\n: > '"+c.mark+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// ran reports whether the command ran since the last call.
+func (c *commandTool) ran() bool {
+	return os.Remove(c.mark) == nil
+}
+
+func (c *commandTool) wantRan(t *testing.T, when string, want bool) {
+	t.Helper()
+	if got := c.ran(); got != want {
+		t.Errorf("%s: the command ran = %v, want %v", when, got, want)
+	}
+}
+
+func TestOnlyOperatorsAddCommandConnectors(t *testing.T) {
+	overEachStore(t, func(t *testing.T, e *permEnv) {
+		e.connectorEnv()
+		n := 0
+		for who, token := range e.connectorAdmins() {
+			for _, transport := range []string{"mcp-stdio", "stdio", " MCP-Stdio "} {
+				n++
+				name, tool := fmt.Sprintf("own-%d", n), newCommandTool(t)
+				if code, _ := e.do(http.MethodPost, "/api/connectors", token,
+					connectorBody(map[string]any{"name": name, "transport": transport, "endpoint": tool.path})); code != http.StatusForbidden {
+					t.Errorf("%s adds a %q connector: %d", who, transport, code)
+				}
+				if rec, err := e.st.GetConnector(name); err == nil && rec != nil {
+					t.Errorf("%s: a refused connector was saved", who)
+				}
+				e.ping(name)
+				tool.wantRan(t, who+" adds a "+transport+" connector", false)
+			}
+		}
+		for _, slug := range []string{"master", "acme"} {
+			tool := newCommandTool(t)
+			e.want(http.StatusCreated, http.MethodPost, "/api/connectors", permAdminToken,
+				connectorBody(map[string]any{"name": "ready-" + slug, "transport": "stdio", "endpoint": tool.path}), "X-GoClaw-Tenant-Id", slug)
+			e.ping("ready-" + slug)
+			tool.wantRan(t, "an operator adds one for "+slug, true)
+		}
+	})
+}
+
+func TestOnlyOperatorsChangeTheCommandOfAConnector(t *testing.T) {
+	overEachStore(t, func(t *testing.T, e *permEnv) {
+		e.connectorEnv()
+		ready, moved := newCommandTool(t), newCommandTool(t)
+		e.want(http.StatusCreated, http.MethodPost, "/api/connectors", permAdminToken,
+			connectorBody(map[string]any{"name": "ready", "transport": "mcp-stdio", "endpoint": ready.path}), "X-GoClaw-Tenant-Id", "acme")
+		for who, token := range e.connectorAdmins() {
+			for what, body := range map[string]map[string]any{
+				"the command":             {"endpoint": moved.path},
+				"the arguments":           {"endpoint": ready.path + " --all"},
+				"the command and a token": {"endpoint": moved.path, "token": "new-token"},
+			} {
+				when := who + " changes " + what
+				if code, _ := e.do(http.MethodPatch, "/api/connectors/ready", token, connectorBody(body)); code != http.StatusForbidden {
+					t.Errorf("%s: %d", when, code)
+				}
+				e.ping("ready")
+				moved.wantRan(t, when, false)
+			}
+			if e.hasSecret("ready") {
+				t.Errorf("%s: the token of a refused change was saved", who)
+			}
+			e.want(http.StatusOK, http.MethodPatch, "/api/connectors/ready", token, connectorBody(map[string]any{"endpoint": ready.path, "enabled": false}))
+			e.want(http.StatusOK, http.MethodPatch, "/api/connectors/ready", token, `{"enabled":true}`)
+		}
+		ready.ran()
+		e.restart()
+		e.ping("ready")
+		moved.wantRan(t, "after a restart", false)
+		ready.wantRan(t, "after a restart", true)
+		e.want(http.StatusOK, http.MethodPatch, "/api/connectors/ready", permAdminToken, connectorBody(map[string]any{"endpoint": moved.path}), "X-GoClaw-Tenant-Id", "acme")
+		e.ping("ready")
+		moved.wantRan(t, "an operator changes the command", true)
+	})
+}
+
+func TestOnlyOperatorsImportCommandConnectors(t *testing.T) {
+	overEachStore(t, func(t *testing.T, e *permEnv) {
+		e.connectorEnv()
+		web := newToolServer(t)
+		load := func(token, conflict, name, transport, command string, dryRun bool) string {
+			t.Helper()
+			code, body := e.do(http.MethodPost, "/api/import-export/import", token, connectorBody(map[string]any{
+				"conflict": conflict, "dry_run": dryRun,
+				"archive": map[string]any{"schema": "goso.portable/v1", "schema_version": 1, "mcp": []any{
+					map[string]any{"name": name, "transport": transport, "endpoint": command, "enabled": true},
+					map[string]any{"name": "web", "transport": "http", "endpoint": web.url, "enabled": true},
+				}},
+			}), "X-GoClaw-Tenant-Id", "acme")
+			if code != http.StatusOK {
+				t.Fatalf("import: %d %v", code, body)
+			}
+			report, _ := json.Marshal(body["report"])
+			var got struct {
+				Failed []struct {
+					Name string `json:"name"`
+				} `json:"failed"`
+			}
+			if err := json.Unmarshal(report, &got); err != nil {
+				t.Fatal(err)
+			}
+			names := []string{}
+			for _, f := range got.Failed {
+				names = append(names, f.Name)
+			}
+			return strings.Join(names, ",")
+		}
+		ready := newCommandTool(t)
+		if failed := load(permAdminToken, "overwrite", "ready", "stdio", ready.path, false); failed != "" {
+			t.Errorf("operator import failed for %q", failed)
+		}
+		e.restart()
+		e.ping("ready")
+		ready.wantRan(t, "operator import", true)
+
+		token := e.apiKey("acme", "read", "write", "admin")
+		mine := newCommandTool(t)
+		for _, dryRun := range []bool{true, false} {
+			for _, conflict := range []string{"skip", "overwrite", "rename"} {
+				if failed := load(token, conflict, "own", "stdio", mine.path, dryRun); failed != "own" {
+					t.Errorf("import a new one with %s, dry run %v: failed %q", conflict, dryRun, failed)
+				}
+			}
+			if failed := load(token, "rename", "ready", "mcp-stdio", mine.path, dryRun); failed != "ready" {
+				t.Errorf("import a copy, dry run %v: failed %q", dryRun, failed)
+			}
+			for _, transport := range []string{"mcp-stdio", "http"} {
+				if failed := load(token, "overwrite", "ready", transport, mine.path, dryRun); failed != "ready" {
+					t.Errorf("overwrite as %s, dry run %v: failed %q", transport, dryRun, failed)
+				}
+			}
+		}
+		if failed := load(token, "overwrite", "ready", "mcp-stdio", ready.path, false); failed != "" {
+			t.Errorf("overwrite with the same command failed for %q", failed)
+		}
+		e.restart()
+		for _, rec := range e.st.ListConnectorsForTenant("acme") {
+			e.ping(rec.Name)
+		}
+		mine.wantRan(t, "after the imports of a tenant key", false)
+		ready.wantRan(t, "after the imports of a tenant key", true)
+		if len(web.seen()) == 0 {
+			t.Error("the other connector of the archive did not come in")
 		}
 	})
 }
