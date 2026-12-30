@@ -11,6 +11,8 @@ import (
 	"github.com/mqglobal/goso/gateway/internal/workstation"
 )
 
+const gatewayWorkstationDenied = "only a gateway operator can use a workstation that runs on the gateway or signs in with its keys"
+
 // registerWorkstationExecRoutes serves the command runner behind the workstation
 // detail page. Every run needs an enabled permission pattern.
 func registerWorkstationExecRoutes(mux *http.ServeMux, st store.StoreIface) {
@@ -54,6 +56,10 @@ func handleWorkstationExec(st store.StoreIface) http.HandlerFunc {
 			writeErr(w, http.StatusNotFound, "workstation not found")
 			return
 		}
+		if workstation.UsesGateway(ws) && requestScopeTenant(r) != "" {
+			writeErr(w, http.StatusForbidden, gatewayWorkstationDenied)
+			return
+		}
 		command, args, cwd, env, timeout, ok := workstationExecPayload(w, r)
 		if !ok {
 			return
@@ -95,6 +101,10 @@ func handleWorkstationProbe(st store.StoreIface) http.HandlerFunc {
 		ws, err := x.GetWorkstation(tenant, r.PathValue("id"))
 		if err != nil || ws == nil {
 			writeErr(w, http.StatusNotFound, "workstation not found")
+			return
+		}
+		if workstation.UsesGateway(ws) && requestScopeTenant(r) != "" {
+			writeErr(w, http.StatusForbidden, gatewayWorkstationDenied)
 			return
 		}
 		res, rerr := workstation.Run(r.Context(), workstation.ExecRequest{

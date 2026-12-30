@@ -99,6 +99,25 @@ func clipStream(b []byte) (string, bool) {
 	return string(b[:ExecOutputCap]), true
 }
 
+// UsesGateway reports whether a command on this workstation runs on the gateway
+// host, or signs in to another host with a key file of the gateway. The host
+// serves every tenant, so only a gateway operator may set up or use one.
+func UsesGateway(w *store.Workstation) bool {
+	if w == nil {
+		return false
+	}
+	switch backendOf(w) {
+	case "local", "docker":
+		return true
+	default:
+		return strings.TrimSpace(readMeta(w).IdentityRef) != ""
+	}
+}
+
+func backendOf(w *store.Workstation) string {
+	return strings.ToLower(strings.TrimSpace(w.BackendType))
+}
+
 // Run executes one command on the workstation backend.
 func Run(ctx context.Context, req ExecRequest) (*ExecResult, error) {
 	if req.Workstation == nil {
@@ -110,7 +129,7 @@ func Run(ctx context.Context, req ExecRequest) (*ExecResult, error) {
 	if req.Timeout <= 0 || req.Timeout > 5*time.Minute {
 		req.Timeout = 60 * time.Second
 	}
-	switch strings.ToLower(strings.TrimSpace(req.Workstation.BackendType)) {
+	switch backendOf(req.Workstation) {
 	case "local":
 		return runLocal(ctx, req)
 	case "docker":

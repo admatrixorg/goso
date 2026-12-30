@@ -88,11 +88,15 @@ func handleGoClawWorkstations(conn *websocket.Conn, st store.StoreIface, req goc
 		if p.Active != nil {
 			active = *p.Active
 		}
-		w, err := x.PutWorkstation(store.Workstation{
+		row := store.Workstation{
 			TenantID: tenant, Key: key, Name: name,
 			BackendType: firstNonEmpty(p.Backend, p.Backend2), DefaultCWD: p.CWD,
 			Metadata: meta, Active: active, CreatedBy: identityLabel(who),
-		})
+		}
+		if workstation.UsesGateway(&row) && wsTenantFilter(who) != "" {
+			return writeGoClawErr(conn, req.ID, "FORBIDDEN", gatewayWorkstationDenied)
+		}
+		w, err := x.PutWorkstation(row)
 		if err != nil {
 			return writeGoClawErr(conn, req.ID, "INVALID", err.Error())
 		}
@@ -122,6 +126,7 @@ func handleGoClawWorkstations(conn *websocket.Conn, st store.StoreIface, req goc
 		if err != nil || w == nil {
 			return writeGoClawErr(conn, req.ID, "NOT_FOUND", "workstation not found")
 		}
+		usedGateway := workstation.UsesGateway(w)
 		if p.Name != nil {
 			w.Name = strings.TrimSpace(*p.Name)
 		}
@@ -153,6 +158,9 @@ func handleGoClawWorkstations(conn *websocket.Conn, st store.StoreIface, req goc
 		}
 		raw, _ := json.Marshal(meta)
 		w.Metadata = raw
+		if (usedGateway || workstation.UsesGateway(w)) && wsTenantFilter(who) != "" {
+			return writeGoClawErr(conn, req.ID, "FORBIDDEN", gatewayWorkstationDenied)
+		}
 		saved, err := x.PutWorkstation(*w)
 		if err != nil {
 			return writeGoClawErr(conn, req.ID, "INVALID", err.Error())
@@ -309,6 +317,9 @@ func handleGoClawWorkstations(conn *websocket.Conn, st store.StoreIface, req goc
 		w, err := x.GetWorkstation(tenant, firstNonEmpty(p.ID, p.ID2))
 		if err != nil || w == nil {
 			return writeGoClawErr(conn, req.ID, "NOT_FOUND", "workstation not found")
+		}
+		if workstation.UsesGateway(w) && wsTenantFilter(who) != "" {
+			return writeGoClawErr(conn, req.ID, "FORBIDDEN", gatewayWorkstationDenied)
 		}
 		probeCtx, probeCancel := timeoutCtxPair(15)
 		defer probeCancel()

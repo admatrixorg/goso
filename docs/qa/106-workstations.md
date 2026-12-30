@@ -18,6 +18,7 @@ Out of scope: Knowledge Graph (107). Storage (108). Copying GoClaw chrome. Live 
 
 - Live nav tab + page binding in `App.tsx` (system group, after Nodes). List/detail, create/edit form, loading / empty (“No workstations.” / “Không có máy chạy.”) / error.
 - Create/edit/test. Identity field is a path/ref; PEM/private-key material is rejected. Client `asPublic` / `publicHasSecrets` / `looksLikeKey` as a second gate. GET returns `identity_ref` path + `identity_set`, never keys. Test output omits `identity_ref`.
+- Saved workstations that run on the gateway host (`local`, `docker`) or sign in with a gateway key file (`identity_ref`): only a gateway operator can create, change, test or run commands on one (403, `FORBIDDEN` over WebSocket). Others can list and delete them.
 - Disconnect/delete require named confirmation (id or display). Mutations 403 for view-token. Append redacted eventstore rows (`workstations` / create|update|test|disconnect|delete).
 - i18n vi+en. CP typecheck. Tests. agpl 0.
 
