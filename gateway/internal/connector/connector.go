@@ -99,6 +99,14 @@ func EnvRef(ref string) bool {
 	return ref != "" && !strings.HasPrefix(ref, "secret:") && ref != "token_set"
 }
 
+// RunsCommand reports whether a connector with this transport starts its
+// endpoint as a command on the gateway host. The host serves every tenant, so
+// only a gateway operator may choose the command.
+func RunsCommand(transport string) bool {
+	t, err := NormalizeTransport(transport)
+	return err == nil && t == TransportMCPStdio
+}
+
 // Build constructs a Connector from config and wraps it with timeout/retry.
 func Build(cfg Config) (Connector, error) {
 	name := strings.TrimSpace(cfg.Name)

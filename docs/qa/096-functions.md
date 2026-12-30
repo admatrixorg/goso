@@ -18,7 +18,7 @@ Out of scope: TTS (118), Packages (114), copying GoClaw dialogs, live paid MCP m
 
 - Tools: per-agent grant/enable (`agent_tool_flags`). `requires_approval` badge. `configured` vs `not_configured`. Connector-bound PATCH no longer toggles global connector enable. Tool lists never include token fields.
 - Skills: BM25 search, create, archive/delete with confirm, loading/empty/error. No script exec.
-- MCP/connectors: list + add with stored transports `http` / `mcp-http` (SSE alias) / `mcp-stdio`. `POST /api/connectors/{name}/test`. Token write-only; GET never returns token values. Env-owned (`credential_ref` env name) rejects token PATCH (`env overlay`). Disabled state explicit.
+- MCP/connectors: list + add with stored transports `http` / `mcp-http` (SSE alias) / `mcp-stdio`. Only a gateway operator can add `mcp-stdio` or change its endpoint (403 for others). `POST /api/connectors/{name}/test`. Token write-only; GET never returns token values. Env-owned (`credential_ref` env name) rejects token PATCH (`env overlay`). Disabled state explicit.
 - Cron: list/create, `PATCH /api/cron/{id}` enable, session bind, `last_run` / redacted `last_error` if present, empty/error. Failed ticks store last_error and do not mark last_run.
 - i18n vi+en. Loading/empty/error per card. CP typecheck. Helper tests + httpapi never-leak. agpl 0.
 

@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { MCPServerData, MCPServerInput } from "./hooks/use-mcp";
 import { isValidSlug } from "@/lib/slug";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { mcpFormSchema, type MCPFormData } from "@/schemas/mcp.schema";
 import { McpConnectionFields } from "./mcp-connection-fields";
 import { McpSettingsFields } from "./mcp-settings-fields";
@@ -49,6 +50,8 @@ export function MCPFormDialog({ open, onOpenChange, server, onSubmit, onTest }: 
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; tool_count?: number; error?: string } | null>(null);
   const [error, setError] = useState("");
+  const isOwner = useAuthStore((s) => s.isOwner);
+  const newTransport: MCPFormData["transport"] = isOwner ? "stdio" : "streamable-http";
 
   const form = useForm<MCPFormData>({
     resolver: zodResolver(mcpFormSchema),
@@ -56,7 +59,7 @@ export function MCPFormDialog({ open, onOpenChange, server, onSubmit, onTest }: 
     defaultValues: {
       name: "",
       displayName: "",
-      transport: "stdio",
+      transport: newTransport,
       command: "",
       args: "",
       url: "",
@@ -85,7 +88,7 @@ export function MCPFormDialog({ open, onOpenChange, server, onSubmit, onTest }: 
       reset({
         name: server?.name ?? "",
         displayName: server?.display_name ?? "",
-        transport: (server?.transport as MCPFormData["transport"]) ?? "stdio",
+        transport: (server?.transport as MCPFormData["transport"]) ?? newTransport,
         command: server?.command ?? "",
         args: Array.isArray(server?.args) ? server.args.join(", ") : "",
         url: server?.url ?? "",
@@ -101,7 +104,7 @@ export function MCPFormDialog({ open, onOpenChange, server, onSubmit, onTest }: 
       setError("");
       setTestResult(null);
     }
-  }, [open, server, reset]);
+  }, [open, server, reset, newTransport]);
 
   const buildConnectionData = () => {
     let parsedArgs: string[] | undefined = undefined;
@@ -198,7 +201,7 @@ export function MCPFormDialog({ open, onOpenChange, server, onSubmit, onTest }: 
         </DialogHeader>
 
         <div className="grid gap-4 py-2 -mx-4 px-4 sm:-mx-6 sm:px-6 overflow-y-auto min-h-0">
-          <McpConnectionFields form={form} />
+          <McpConnectionFields form={form} allowStdio={isOwner || server?.transport === "stdio"} />
           <McpSettingsFields form={form} />
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>

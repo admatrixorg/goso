@@ -365,14 +365,15 @@ func (s *Service) Import(tenantID string, raw []byte, conflict string, dryRun bo
 	return s.importArchive(tenantID, raw, conflict, dryRun, true)
 }
 
-// ImportWithoutGatewayEnv is Import for a caller held to one tenant: connectors
-// come in without the environment variables of the gateway, and one that already
-// uses such a variable keeps its endpoint.
-func (s *Service) ImportWithoutGatewayEnv(tenantID string, raw []byte, conflict string, dryRun bool) (*Job, error) {
+// ImportForTenant is Import for a caller held to one tenant: connectors come in
+// without the environment variables of the gateway, and one that already uses
+// such a variable keeps its endpoint. Connectors that run a command on the
+// gateway do not come in, and one that is there keeps its command.
+func (s *Service) ImportForTenant(tenantID string, raw []byte, conflict string, dryRun bool) (*Job, error) {
 	return s.importArchive(tenantID, raw, conflict, dryRun, false)
 }
 
-func (s *Service) importArchive(tenantID string, raw []byte, conflict string, dryRun, gatewayEnv bool) (*Job, error) {
+func (s *Service) importArchive(tenantID string, raw []byte, conflict string, dryRun, operator bool) (*Job, error) {
 	tenantID = store.NormalizeTenant(tenantID)
 	j := newJob(KindImport, tenantID)
 	j.DryRun = dryRun
@@ -415,7 +416,7 @@ func (s *Service) importArchive(tenantID string, raw []byte, conflict string, dr
 	s.importSkills(tenantID, j, a, norm, dryRun, plan)
 	markStep(j, "skills", StatusDone, "")
 	j.Progress = 75
-	s.importMCP(tenantID, j, a, norm, dryRun, gatewayEnv, plan)
+	s.importMCP(tenantID, j, a, norm, dryRun, operator, plan)
 	markStep(j, "mcp", StatusDone, "")
 	j.Progress = 100
 	markStep(j, "report", StatusDone, "")
@@ -689,7 +690,7 @@ func (s *Service) importSkills(tenantID string, j *Job, a *Archive, conflict str
 	}
 }
 
-func (s *Service) importMCP(tenantID string, j *Job, a *Archive, conflict string, dryRun, gatewayEnv bool, plan *rollbackPlan) {
+func (s *Service) importMCP(tenantID string, j *Job, a *Archive, conflict string, dryRun, operator bool, plan *rollbackPlan) {
 	existing := s.mcpByName()
 	for _, item := range a.MCP {
 		name := strings.TrimSpace(item.Name)
@@ -725,7 +726,15 @@ func (s *Service) importMCP(tenantID string, j *Job, a *Archive, conflict string
 				action = "rename"
 			}
 		}
-		if action == "overwrite" && !gatewayEnv && connector.EnvRef(cur.CredentialRef) && item.Endpoint != cur.Endpoint {
+		runsCommand := connector.RunsCommand(transport)
+		if action == "overwrite" {
+			runsCommand = connector.RunsCommand(cur.Transport) && item.Endpoint != cur.Endpoint
+		}
+		if runsCommand && !operator {
+			j.Report.Failed = append(j.Report.Failed, ReportItem{Kind: "mcp", Name: name, Detail: "only a gateway operator can choose a command that runs on the gateway"})
+			continue
+		}
+		if action == "overwrite" && !operator && connector.EnvRef(cur.CredentialRef) && item.Endpoint != cur.Endpoint {
 			j.Report.Failed = append(j.Report.Failed, ReportItem{Kind: "mcp", Name: name, Detail: "only a gateway operator can move a connector that uses a gateway environment variable"})
 			continue
 		}
@@ -746,7 +755,7 @@ func (s *Service) importMCP(tenantID string, j *Job, a *Archive, conflict string
 			continue
 		}
 		credRef := ""
-		if gatewayEnv && item.EnvOwned && isEnvName(item.EnvName) {
+		if operator && item.EnvOwned && isEnvName(item.EnvName) {
 			credRef = item.EnvName
 		}
 		if action == "overwrite" {
