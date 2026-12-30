@@ -371,3 +371,28 @@ func mustJSON(t *testing.T, a Archive) []byte {
 	}
 	return b
 }
+
+func TestRollbackRestoresTheCredentialRefOfAConnector(t *testing.T) {
+	st := store.New()
+	svc := New(st)
+	if _, err := st.CreateConnector(store.ConnectorRecord{Name: "crm", TenantID: "alpha", Transport: "http", Endpoint: "http://old", CredentialRef: "secret:connector/crm/token", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	arch := mustJSON(t, Archive{
+		Schema: Schema, SchemaVersion: SchemaVersion,
+		MCP: []MCPItem{{Name: "crm", Transport: "http", Endpoint: "http://new", Enabled: true, EnvOwned: true, EnvName: "CRM_TOKEN"}},
+	})
+	imp, err := svc.Import("alpha", arch, ConflictOverwrite, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cur, _ := st.GetConnector("crm"); cur == nil || cur.Endpoint != "http://new" || cur.CredentialRef != "CRM_TOKEN" {
+		t.Fatalf("after the import: %+v", cur)
+	}
+	if _, err := svc.Rollback(imp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if cur, _ := st.GetConnector("crm"); cur == nil || cur.Endpoint != "http://old" || cur.CredentialRef != "secret:connector/crm/token" {
+		t.Fatalf("after the rollback: %+v", cur)
+	}
+}

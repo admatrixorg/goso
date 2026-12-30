@@ -92,6 +92,13 @@ type Config struct {
 	Stdio  *StdioPipes
 }
 
+// EnvRef reports whether Build reads a credential_ref as the name of an
+// environment variable of the gateway. Those variables belong to the whole
+// gateway, so only a gateway operator may point a connector at one.
+func EnvRef(ref string) bool {
+	return ref != "" && !strings.HasPrefix(ref, "secret:") && ref != "token_set"
+}
+
 // Build constructs a Connector from config and wraps it with timeout/retry.
 func Build(cfg Config) (Connector, error) {
 	name := strings.TrimSpace(cfg.Name)
@@ -115,7 +122,7 @@ func Build(cfg Config) (Connector, error) {
 			cfg.Endpoint = DefaultCRMEndpoint()
 		}
 	}
-	if cfg.BearerToken == "" && cfg.CredentialRef != "" && !strings.HasPrefix(cfg.CredentialRef, "secret:") && cfg.CredentialRef != "token_set" {
+	if cfg.BearerToken == "" && EnvRef(cfg.CredentialRef) {
 		cfg.BearerToken = os.Getenv(cfg.CredentialRef)
 	}
 

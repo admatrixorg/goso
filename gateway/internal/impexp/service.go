@@ -360,7 +360,19 @@ func (s *Service) findConflicts(tenantID string, a *Archive) []ConflictItem {
 	return out
 }
 
+// Import loads an archive into the tenant on behalf of a gateway operator.
 func (s *Service) Import(tenantID string, raw []byte, conflict string, dryRun bool) (*Job, error) {
+	return s.importArchive(tenantID, raw, conflict, dryRun, true)
+}
+
+// ImportWithoutGatewayEnv is Import for a caller held to one tenant: connectors
+// come in without the environment variables of the gateway, and one that already
+// uses such a variable keeps its endpoint.
+func (s *Service) ImportWithoutGatewayEnv(tenantID string, raw []byte, conflict string, dryRun bool) (*Job, error) {
+	return s.importArchive(tenantID, raw, conflict, dryRun, false)
+}
+
+func (s *Service) importArchive(tenantID string, raw []byte, conflict string, dryRun, gatewayEnv bool) (*Job, error) {
 	tenantID = store.NormalizeTenant(tenantID)
 	j := newJob(KindImport, tenantID)
 	j.DryRun = dryRun
@@ -403,7 +415,7 @@ func (s *Service) Import(tenantID string, raw []byte, conflict string, dryRun bo
 	s.importSkills(tenantID, j, a, norm, dryRun, plan)
 	markStep(j, "skills", StatusDone, "")
 	j.Progress = 75
-	s.importMCP(tenantID, j, a, norm, dryRun, plan)
+	s.importMCP(tenantID, j, a, norm, dryRun, gatewayEnv, plan)
 	markStep(j, "mcp", StatusDone, "")
 	j.Progress = 100
 	markStep(j, "report", StatusDone, "")
@@ -677,7 +689,7 @@ func (s *Service) importSkills(tenantID string, j *Job, a *Archive, conflict str
 	}
 }
 
-func (s *Service) importMCP(tenantID string, j *Job, a *Archive, conflict string, dryRun bool, plan *rollbackPlan) {
+func (s *Service) importMCP(tenantID string, j *Job, a *Archive, conflict string, dryRun, gatewayEnv bool, plan *rollbackPlan) {
 	existing := s.mcpByName()
 	for _, item := range a.MCP {
 		name := strings.TrimSpace(item.Name)
@@ -713,6 +725,10 @@ func (s *Service) importMCP(tenantID string, j *Job, a *Archive, conflict string
 				action = "rename"
 			}
 		}
+		if action == "overwrite" && !gatewayEnv && connector.EnvRef(cur.CredentialRef) && item.Endpoint != cur.Endpoint {
+			j.Report.Failed = append(j.Report.Failed, ReportItem{Kind: "mcp", Name: name, Detail: "only a gateway operator can move a connector that uses a gateway environment variable"})
+			continue
+		}
 		needCred := item.TokenSet || item.CredentialKind == "secret" || item.EnvOwned
 		if dryRun {
 			ri := ReportItem{Kind: "mcp", Name: final}
@@ -730,11 +746,11 @@ func (s *Service) importMCP(tenantID string, j *Job, a *Archive, conflict string
 			continue
 		}
 		credRef := ""
-		if item.EnvOwned && isEnvName(item.EnvName) {
+		if gatewayEnv && item.EnvOwned && isEnvName(item.EnvName) {
 			credRef = item.EnvName
 		}
 		if action == "overwrite" {
-			plan.PrevMCP = append(plan.PrevMCP, mcpSnap{Name: cur.Name, Endpoint: cur.Endpoint, Enabled: cur.Enabled})
+			plan.PrevMCP = append(plan.PrevMCP, mcpSnap{Name: cur.Name, Endpoint: cur.Endpoint, CredentialRef: cur.CredentialRef, Enabled: cur.Enabled})
 			en := item.Enabled
 			ep := item.Endpoint
 			var cred *string
@@ -757,6 +773,12 @@ func (s *Service) importMCP(tenantID string, j *Job, a *Archive, conflict string
 			ManifestURL: item.ManifestURL, TimeoutMS: item.TimeoutMS, Retries: item.Retries,
 		})
 		if err != nil {
+			j.Report.Failed = append(j.Report.Failed, ReportItem{Kind: "mcp", Name: final, Detail: err.Error()})
+			continue
+		}
+		// A token an earlier connector left under the name is not this one's.
+		if err := s.st.DeleteSecret(connector.TokenSecretName(final)); err != nil {
+			_ = s.st.DeleteConnector(final)
 			j.Report.Failed = append(j.Report.Failed, ReportItem{Kind: "mcp", Name: final, Detail: err.Error()})
 			continue
 		}
@@ -867,8 +889,8 @@ func (s *Service) Rollback(id string) (*Job, error) {
 	}
 	for _, prev := range plan.PrevMCP {
 		en := prev.Enabled
-		ep := prev.Endpoint
-		_, err := s.st.UpdateConnector(prev.Name, &en, &ep, nil)
+		ep, cred := prev.Endpoint, prev.CredentialRef
+		_, err := s.st.UpdateConnector(prev.Name, &en, &ep, &cred)
 		note("mcp", prev.Name, err)
 	}
 	s.mu.Lock()
