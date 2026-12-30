@@ -1057,6 +1057,24 @@
       "group_label": null,
       "next_step": "Gộp sau PR 203; PO duyệt rồi đưa lên cả hai gateway",
       "note": "Lượt chat, gọi công cụ, nhóm trợ lý và số lượt dùng chỉ theo tổ chức của người gọi; tài khoản chỉ xem không đổi được phiên"
+    },
+    {
+      "id": "#205",
+      "title": "fix(connector): change nothing when a connector write is refused",
+      "column": "review",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/205",
+      "kind": "pr",
+      "stream": "sua-loi",
+      "spec": "",
+      "head": "fix/connector-create-order",
+      "mergeable": "",
+      "status": "Chờ PR 201, PR 202, PR 203, PR 204, CI và PO duyệt",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp sau PR 204; PO duyệt rồi đưa lên cả hai gateway",
+      "note": "Tạo hoặc sửa connector bị từ chối thì connector đang chạy và khoá đã lưu giữ nguyên; biến môi trường của gateway chỉ người vận hành dùng được"
     }
   ]
 }
