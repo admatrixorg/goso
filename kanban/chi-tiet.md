@@ -13,7 +13,7 @@
 - **[CHUYEN-GOSO](https://github.com/admatrixmdp/admatrix-process)** Chuyển dữ liệu GoClaw (Mac mini) sang Goso trên VPS 2 (bảng riêng ở admatrix-process) — *Owner: Lead* — ➡️ Xem tiến độ từng bước trên bảng admatrix-process; không chép thẻ sang đây
   - Issue #26 (tổng), #30 (kiểm VPS 2), #32 (nghiệm thu 9router, chờ anh Dat)
 
-## 3. 🔎 In Review (`9/4 — vượt WIP`) — ĐIỂM NGHẼN
+## 3. 🔎 In Review (`10/4 — vượt WIP`) — ĐIỂM NGHẼN
 - **[#187](https://github.com/admatrixorg/goso/pull/187)** feat(store): verify độ phủ timestamptz + FK 7→11 trên prod (SPEC 190 T10 giai đoạn 2) (SPEC SPEC 190 T10, `feat/190-timestamptz-verify`, `UNKNOWN`, chờ CI — verify timestamptz) — *Owner: Lead* — ➡️ CI xanh thì gộp; deploy và chạy goso-backfill -verify-ts
   - FK 7→11 đã áp prod
 - **[#174](https://github.com/admatrixorg/goso/pull/174)** docs(190): intent, spec, plan cho hai lớp cuối — việc thật + hệ sinh thái (SPEC SPEC 190, `docs/190-final-layers`, `UNKNOWN`, chờ review — 13 ticket Lớp A + Lớp B) — *Owner: Lead* — ➡️ Review graph + seam rồi gộp để mở đường implement
@@ -31,6 +31,8 @@
   - Tạo hoặc sửa connector bị từ chối thì connector đang chạy và khoá đã lưu giữ nguyên; biến môi trường của gateway chỉ người vận hành dùng được
 - **[#206](https://github.com/admatrixorg/goso/pull/206)** fix(connector): let only gateway operators choose a command connector (`fix/connector-command-operators-only`, Chờ PR 201, PR 202, PR 203, PR 204, PR 205, CI và PO duyệt) — *Owner: admatrixmdp* — ➡️ Gộp sau PR 205; PO duyệt rồi đưa lên cả hai gateway
   - Chỉ người vận hành gateway được thêm connector chạy lệnh, đổi lệnh hoặc nhập nó từ gói dữ liệu
+- **[#207](https://github.com/admatrixorg/goso/pull/207)** fix(workstation): let only gateway operators use the gateway host (`fix/workstation-operators-only`, Chờ PR 201, PR 202, PR 203, PR 204, PR 205, PR 206, CI và PO duyệt) — *Owner: admatrixmdp* — ➡️ Gộp sau PR 206; PO duyệt rồi đưa lên cả hai gateway
+  - Chỉ người vận hành gateway được tạo, sửa, thử hoặc chạy lệnh trên workstation dùng máy hay khoá của gateway
 
 ## 4. ⛔ Blocked / Chờ duyệt (`0`)
 - _Không có thẻ._
@@ -133,6 +135,7 @@
 | [#204](https://github.com/admatrixorg/goso/pull/204) | In Review | admatrixmdp | Sửa lỗi | Chờ PR 201, PR 202, PR 203, CI và PO duyệt |  | `fix/tenant-session-and-usage-scope` |  | Gộp sau PR 203; PO duyệt rồi đưa lên cả hai gateway |
 | [#205](https://github.com/admatrixorg/goso/pull/205) | In Review | admatrixmdp | Sửa lỗi | Chờ PR 201, PR 202, PR 203, PR 204, CI và PO duyệt |  | `fix/connector-create-order` |  | Gộp sau PR 204; PO duyệt rồi đưa lên cả hai gateway |
 | [#206](https://github.com/admatrixorg/goso/pull/206) | In Review | admatrixmdp | Sửa lỗi | Chờ PR 201, PR 202, PR 203, PR 204, PR 205, CI và PO duyệt |  | `fix/connector-command-operators-only` |  | Gộp sau PR 205; PO duyệt rồi đưa lên cả hai gateway |
+| [#207](https://github.com/admatrixorg/goso/pull/207) | In Review | admatrixmdp | Sửa lỗi | Chờ PR 201, PR 202, PR 203, PR 204, PR 205, PR 206, CI và PO duyệt |  | `fix/workstation-operators-only` |  | Gộp sau PR 206; PO duyệt rồi đưa lên cả hai gateway |
 | [#38](https://github.com/admatrixorg/goso/pull/38) | Done | admatrixmdp | Tài liệu / spec | giữ 153–154 của main (đã làm ở #39, #41, #44); thêm spec 155–169 | MERGEABLE | `cursor/memory-v3-specs-153-169-ff9f` |  | Rebase lên main rồi gộp (chỉ tài liệu) |
 | [#24](https://github.com/admatrixorg/goso/pull/24) | Done | admatrixmdp | Tính năng | đã cập nhật theo main 11/12; tắt mặc định (GOSO_JEV_ENABLED trống) | MERGEABLE | `cursor/jev-knowledge-filter-f553` |  | Chạy test bridge rồi gộp hoặc đóng |
 | [#23](https://github.com/admatrixorg/goso/pull/23) | Done | admatrixmdp | Sửa lỗi | đã cập nhật theo main 11/12, test replycheck + bridge xanh | MERGEABLE | `fix/replycheck-customer-words` |  | Chạy test replycheck rồi gộp hoặc đóng |

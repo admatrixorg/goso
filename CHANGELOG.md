@@ -39,6 +39,7 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
   - A new connector never starts with a token that an earlier one left under the same name.
   - Only a gateway operator can point `credential_ref` at an environment variable of the gateway, or move the endpoint of a connector that uses one. Other callers get 403 and send `token` instead; an archive they import brings in the connector without the variable.
   - Only a gateway operator can create an `mcp-stdio` connector or change its endpoint. Other callers get 403, and an archive they import leaves these connectors out and lists them under `failed`. Turning one on or off is unchanged. The control plane offers `stdio` to operators only.
+- Only a gateway operator can create, change, test or run commands on a workstation that runs on the gateway host (`local`, `docker`) or signs in with a key file of the gateway (`ssh` with `identity_ref`). This also covers workstations that already exist. Other callers get 403, or `FORBIDDEN` over WebSocket, and can still list and delete them. The control plane offers `docker` and the key file to operators only.
 - `POST /api/users` without a password no longer panics, and generated passwords come from the system's secure random source instead of the clock.
 
 ### Fixed

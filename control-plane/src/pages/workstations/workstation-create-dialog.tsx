@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAuthStore } from "@/stores/use-auth-store";
 import type { CreateWorkstationParams } from "./hooks/use-workstations";
 
 interface WorkstationCreateDialogProps {
@@ -34,6 +35,8 @@ export function WorkstationCreateDialog({
   onCreate,
 }: WorkstationCreateDialogProps) {
   const { t } = useTranslation("workstations");
+  // Docker runs on the gateway host and the identity file is read there, so only an operator may choose them.
+  const isOwner = useAuthStore((s) => s.isOwner);
 
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
@@ -147,7 +150,7 @@ export function WorkstationCreateDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ssh">{t("createDialog.sshOption")}</SelectItem>
-                  <SelectItem value="docker">{t("createDialog.dockerOption")}</SelectItem>
+                  {isOwner && <SelectItem value="docker">{t("createDialog.dockerOption")}</SelectItem>}
                 </SelectContent>
               </Select>
             </div>
@@ -188,16 +191,18 @@ export function WorkstationCreateDialog({
                     className="text-base md:text-sm"
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="ws-identity">{t("createDialog.identityFileLabel")}</Label>
-                  <Input
-                    id="ws-identity"
-                    value={identityFile}
-                    onChange={(e) => setIdentityFile(e.target.value)}
-                    placeholder={t("createDialog.identityFilePlaceholder")}
-                    className="text-base md:text-sm"
-                  />
-                </div>
+                {isOwner && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ws-identity">{t("createDialog.identityFileLabel")}</Label>
+                    <Input
+                      id="ws-identity"
+                      value={identityFile}
+                      onChange={(e) => setIdentityFile(e.target.value)}
+                      placeholder={t("createDialog.identityFilePlaceholder")}
+                      className="text-base md:text-sm"
+                    />
+                  </div>
+                )}
               </>
             )}
 
