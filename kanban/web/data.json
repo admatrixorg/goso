@@ -1093,6 +1093,24 @@
       "group_label": null,
       "next_step": "Gộp sau PR 205; PO duyệt rồi đưa lên cả hai gateway",
       "note": "Chỉ người vận hành gateway được thêm connector chạy lệnh, đổi lệnh hoặc nhập nó từ gói dữ liệu"
+    },
+    {
+      "id": "#207",
+      "title": "fix(workstation): let only gateway operators use the gateway host",
+      "column": "review",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/207",
+      "kind": "pr",
+      "stream": "sua-loi",
+      "spec": "",
+      "head": "fix/workstation-operators-only",
+      "mergeable": "",
+      "status": "Chờ PR 201, PR 202, PR 203, PR 204, PR 205, PR 206, CI và PO duyệt",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp sau PR 206; PO duyệt rồi đưa lên cả hai gateway",
+      "note": "Chỉ người vận hành gateway được tạo, sửa, thử hoặc chạy lệnh trên workstation dùng máy hay khoá của gateway"
     }
   ]
 }

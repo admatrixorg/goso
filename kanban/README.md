@@ -14,7 +14,7 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 
 | `main` | PR đã gộp 7 ngày | PR đang mở | Doing / WIP | Điểm nghẽn |
 | --- | --- | --- | --- | --- |
-| [`8e588eb`](https://github.com/admatrixorg/goso/commit/8e588eb) | `63` | `4` | `1/4` | **In Review 9/4 — vượt WIP** |
+| [`8e588eb`](https://github.com/admatrixorg/goso/commit/8e588eb) | `63` | `4` | `1/4` | **In Review 10/4 — vượt WIP** |
 
 > **Điểm nghẽn số 1:** Không còn PR SPEC 190 mở; 4 PR cũ từ tháng 11. Phần kỹ thuật hai lớp đã xong — chờ external: soak 24h (T11), traffic thật (T13), chìa org/responder (T01).
 
@@ -23,7 +23,7 @@ Bảng Kanban của **admatrixorg/goso**, 5 cột từ **To Do → Done**. Agent
 ```mermaid
 flowchart LR
   TODO["To Do\n0 thẻ"] --> DOING["Doing\n1 / WIP 4"]
-  DOING --> REVIEW["In Review\n9 / WIP 4"]
+  DOING --> REVIEW["In Review\n10 / WIP 4"]
   REVIEW --> BLOCKED["Blocked / Chờ duyệt\n0 thẻ"]
   REVIEW --> DONE["Done\n47 thẻ"]
   BLOCKED --> DONE
@@ -41,7 +41,7 @@ flowchart LR
 <tr>
 <th align="left" width="20%" bgcolor="#f5f5f4">📋 To Do<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#eff6ff">🚧 Doing<br><sub>1/4</sub></th>
-<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>9/4 — vượt WIP</sub></th>
+<th align="left" width="20%" bgcolor="#fff7ed">🔎 In Review<br><sub>10/4 — vượt WIP</sub></th>
 <th align="left" width="20%" bgcolor="#fff1f2">⛔ Blocked / Chờ duyệt<br><sub>0</sub></th>
 <th align="left" width="20%" bgcolor="#ecfdf5">✅ Done<br><sub>47</sub></th>
 </tr>
@@ -64,6 +64,7 @@ flowchart LR
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/204">#204</a></strong><br>fix(auth): keep turns, tool calls, teams and usage in the caller&#x27;s tenant<br><sub>admatrixmdp · Chờ PR 201, PR 202, PR 203, CI và PO duyệt · <code>fix/tenant-session-and-usage-scope</code></sub><br><sub>➡️ Gộp sau PR 203; PO duyệt rồi đưa lên cả hai gateway</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/205">#205</a></strong><br>fix(connector): change nothing when a connector write is refused<br><sub>admatrixmdp · Chờ PR 201, PR 202, PR 203, PR 204, CI và PO duyệt · <code>fix/connector-create-order</code></sub><br><sub>➡️ Gộp sau PR 204; PO duyệt rồi đưa lên cả hai gateway</sub></p>
 <p><strong><a href="https://github.com/admatrixorg/goso/pull/206">#206</a></strong><br>fix(connector): let only gateway operators choose a command connector<br><sub>admatrixmdp · Chờ PR 201, PR 202, PR 203, PR 204, PR 205, CI và PO duyệt · <code>fix/connector-command-operators-only</code></sub><br><sub>➡️ Gộp sau PR 205; PO duyệt rồi đưa lên cả hai gateway</sub></p>
+<p><strong><a href="https://github.com/admatrixorg/goso/pull/207">#207</a></strong><br>fix(workstation): let only gateway operators use the gateway host<br><sub>admatrixmdp · Chờ PR 201, PR 202, PR 203, PR 204, PR 205, PR 206, CI và PO duyệt · <code>fix/workstation-operators-only</code></sub><br><sub>➡️ Gộp sau PR 206; PO duyệt rồi đưa lên cả hai gateway</sub></p>
 </td>
 <td valign="top" width="20%">
 
