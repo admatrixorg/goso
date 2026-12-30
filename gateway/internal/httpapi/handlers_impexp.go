@@ -119,7 +119,11 @@ func handleImportExportImport(opt Options) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "invalid json")
 			return
 		}
-		job, err := opt.Portable.Import(requestTenant(r), body.Archive, body.Conflict, body.DryRun)
+		load := opt.Portable.Import
+		if requestScopeTenant(r) != "" {
+			load = opt.Portable.ImportWithoutGatewayEnv
+		}
+		job, err := load(requestTenant(r), body.Archive, body.Conflict, body.DryRun)
 		if err != nil {
 			status := http.StatusBadRequest
 			if errors.Is(err, impexp.ErrSchema) || errors.Is(err, impexp.ErrVersion) || errors.Is(err, impexp.ErrInvalidArchive) {

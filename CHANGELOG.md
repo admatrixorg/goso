@@ -34,6 +34,10 @@ Mọi thay đổi đáng chú ý của GOSO được ghi ở đây.
   - A team takes only agents of its tenant as lead or member, over WebSocket and `PUT /api/teams/{id}`.
   - `/api/usage`, `/v1/usage` and `/api/quota` count the calls of the caller's own agents. A gateway operator still sees the whole gateway. The daily limit stays one limit for the gateway.
   - `sessions.patch`, `sessions.delete` and `sessions.reset` over WebSocket need a member, as the HTTP routes already do. A viewer can still read.
+- Connectors keep to the tenant that owns them when they are written:
+  - A create or change that is refused leaves the running connector and its stored token as they were. Of two creates for one name at the same time, one wins and the other gets 409.
+  - A new connector never starts with a token that an earlier one left under the same name.
+  - Only a gateway operator can point `credential_ref` at an environment variable of the gateway, or move the endpoint of a connector that uses one. Other callers get 403 and send `token` instead; an archive they import brings in the connector without the variable.
 - `POST /api/users` without a password no longer panics, and generated passwords come from the system's secure random source instead of the clock.
 
 ### Fixed

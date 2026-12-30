@@ -77,17 +77,17 @@ func handleCreateConnector(opt Options) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "env overlay")
 			return
 		}
-		if tok != "" {
-			secName := connector.TokenSecretName(name)
-			if err := secrets.Put(opt.Store, secName, []byte(tok)); err != nil {
-				if errors.Is(err, secrets.ErrNoMasterKey) {
-					writeErr(w, http.StatusBadRequest, "master key required to store token")
-					return
-				}
-				writeErr(w, http.StatusBadRequest, "token store failed")
-				return
-			}
-			cred = "secret:" + secName
+		if tok == "" && connector.EnvRef(cred) && requestScopeTenant(r) != "" {
+			writeErr(w, http.StatusForbidden, gatewayEnvDenied)
+			return
+		}
+		sealed, err := sealConnectorToken(name, tok)
+		if err != nil {
+			writeTokenErr(w, err)
+			return
+		}
+		if sealed != nil {
+			cred = "secret:" + sealed.Name
 		}
 		rec := store.ConnectorRecord{
 			Name:          name,
@@ -100,10 +100,13 @@ func handleCreateConnector(opt Options) http.HandlerFunc {
 			TimeoutMS:     body.TimeoutMS,
 			Retries:       body.Retries,
 		}
-		if err := mountConnector(opt, &rec); err != nil {
+		c, err := buildConnector(&rec, tok)
+		if err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		// Names, tokens and running connectors are shared by every tenant. The
+		// insert decides who gets the name; nothing else changes before it.
 		saved, err := opt.Store.CreateConnector(rec)
 		if err != nil {
 			if errors.Is(err, store.ErrExists) {
@@ -113,8 +116,15 @@ func handleCreateConnector(opt Options) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if !saved.Enabled {
-			_ = opt.Registry.SetEnabled(saved.Name, false)
+		if err := saveNewConnectorToken(opt.Store, name, sealed); err != nil {
+			undoConnectorCreate(opt.Store, name)
+			writeTokenErr(w, err)
+			return
+		}
+		if err := mountConnector(opt, c, saved.Enabled); err != nil {
+			undoConnectorCreate(opt.Store, name)
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
 		}
 		writeJSON(w, http.StatusCreated, connectorPublic(opt.Store, saved))
 	}
@@ -188,45 +198,60 @@ func handlePatchConnector(opt Options) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "env overlay")
 			return
 		}
-		var cred *string
+		tok := ""
 		if body.Token != nil {
-			tok := strings.TrimSpace(*body.Token)
-			if tok != "" {
-				secName := connector.TokenSecretName(name)
-				if err := secrets.Put(opt.Store, secName, []byte(tok)); err != nil {
-					if errors.Is(err, secrets.ErrNoMasterKey) {
-						writeErr(w, http.StatusBadRequest, "master key required to store token")
-						return
-					}
-					writeErr(w, http.StatusBadRequest, "token store failed")
-					return
-				}
-				marker := "secret:" + secName
-				cred = &marker
-			}
+			tok = strings.TrimSpace(*body.Token)
 		}
-		var endpoint *string
+		sealed, err := sealConnectorToken(name, tok)
+		if err != nil {
+			writeTokenErr(w, err)
+			return
+		}
+		prev, next := *cur, *cur
+		var cred, endpoint *string
+		if sealed != nil {
+			next.CredentialRef = "secret:" + sealed.Name
+			cred = &next.CredentialRef
+		}
 		if body.Endpoint != nil {
-			ep := strings.TrimSpace(*body.Endpoint)
-			endpoint = &ep
+			next.Endpoint = strings.TrimSpace(*body.Endpoint)
+			endpoint = &next.Endpoint
+		}
+		if next.Endpoint != prev.Endpoint && connector.EnvRef(next.CredentialRef) && requestScopeTenant(r) != "" {
+			writeErr(w, http.StatusForbidden, gatewayEnvDenied)
+			return
+		}
+		var c connector.Connector
+		if endpoint != nil || cred != nil {
+			if tok == "" {
+				if b, err := secrets.Get(opt.Store, connector.TokenSecretName(name)); err == nil {
+					tok = string(b)
+				}
+			}
+			if c, err = buildConnector(&next, tok); err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
 		}
 		upd, err := opt.Store.UpdateConnector(name, body.Enabled, endpoint, cred)
 		if err != nil {
 			writeErr(w, http.StatusNotFound, "connector not found")
 			return
 		}
-		if body.Enabled != nil {
-			_ = opt.Registry.SetEnabled(name, *body.Enabled)
+		if sealed != nil {
+			if err := opt.Store.PutSecret(*sealed); err != nil {
+				_, _ = opt.Store.UpdateConnector(name, &prev.Enabled, &prev.Endpoint, &prev.CredentialRef)
+				writeTokenErr(w, err)
+				return
+			}
 		}
-		if endpoint != nil || cred != nil {
-			cp := *upd
-			if err := mountConnector(opt, &cp); err != nil {
+		if c != nil {
+			if err := mountConnector(opt, c, upd.Enabled); err != nil {
 				writeErr(w, http.StatusBadRequest, err.Error())
 				return
 			}
-			if !upd.Enabled {
-				_ = opt.Registry.SetEnabled(name, false)
-			}
+		} else if body.Enabled != nil {
+			_ = opt.Registry.SetEnabled(name, *body.Enabled)
 		}
 		writeJSON(w, http.StatusOK, connectorPublic(opt.Store, upd))
 	}
@@ -847,8 +872,46 @@ func redactConnectorError(s, secret string) string {
 	return s
 }
 
-func mountConnector(opt Options, rec *store.ConnectorRecord) error {
-	cfg := connector.Config{
+const gatewayEnvDenied = "only a gateway operator can connect a gateway environment variable; use token"
+
+// sealConnectorToken encrypts a token without storing it. It returns nil for an
+// empty token.
+func sealConnectorToken(name, tok string) (*store.SecretRow, error) {
+	if tok == "" {
+		return nil, nil
+	}
+	nonce, ct, err := secrets.Encrypt([]byte(tok))
+	if err != nil {
+		return nil, err
+	}
+	return &store.SecretRow{Name: connector.TokenSecretName(name), Nonce: nonce, CT: ct}, nil
+}
+
+func writeTokenErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, secrets.ErrNoMasterKey) {
+		writeErr(w, http.StatusBadRequest, "master key required to store token")
+		return
+	}
+	writeErr(w, http.StatusBadRequest, "token store failed")
+}
+
+// saveNewConnectorToken stores the token of a connector that was just created.
+// Without one it removes the token an earlier connector left under the name.
+func saveNewConnectorToken(st store.StoreIface, name string, sealed *store.SecretRow) error {
+	if sealed == nil {
+		return secrets.Delete(st, connector.TokenSecretName(name))
+	}
+	return st.PutSecret(*sealed)
+}
+
+func undoConnectorCreate(st store.StoreIface, name string) {
+	_ = secrets.Delete(st, connector.TokenSecretName(name))
+	_ = st.DeleteConnector(name)
+}
+
+// buildConnector checks the config and changes nothing.
+func buildConnector(rec *store.ConnectorRecord, token string) (connector.Connector, error) {
+	return connector.Build(connector.Config{
 		Name:          rec.Name,
 		Transport:     rec.Transport,
 		Endpoint:      rec.Endpoint,
@@ -858,15 +921,15 @@ func mountConnector(opt Options, rec *store.ConnectorRecord) error {
 		ManifestJSON:  rec.ManifestJSON,
 		TimeoutMS:     rec.TimeoutMS,
 		Retries:       rec.Retries,
-	}
-	if tok, err := secrets.Get(opt.Store, connector.TokenSecretName(rec.Name)); err == nil {
-		cfg.BearerToken = string(tok)
-	}
-	c, err := connector.Build(cfg)
-	if err != nil {
+		BearerToken:   token,
+	})
+}
+
+func mountConnector(opt Options, c connector.Connector, enabled bool) error {
+	if err := opt.Registry.Replace(c); err != nil {
 		return err
 	}
-	if err := opt.Registry.Replace(c); err != nil {
+	if err := opt.Registry.SetEnabled(c.Name(), enabled); err != nil {
 		return err
 	}
 	opt.Gate.Relayer = func(ctx context.Context, req *approval.Request, decision string) error {

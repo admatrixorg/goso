@@ -500,6 +500,7 @@ type StoreIface interface {
 	GetConnector(string) (*ConnectorRecord, error)
 	SetConnectorEnabled(name string, enabled bool) error
 	UpdateConnector(name string, enabled *bool, endpoint *string, credentialRef *string) (*ConnectorRecord, error)
+	DeleteConnector(name string) error
 	GetToolFlag(name string) bool
 	SetToolFlag(name string, enabled bool) error
 	ListToolFlags() map[string]bool

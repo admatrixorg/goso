@@ -264,9 +264,10 @@ type teamSnap struct {
 }
 
 type mcpSnap struct {
-	Name     string
-	Endpoint string
-	Enabled  bool
+	Name          string
+	Endpoint      string
+	CredentialRef string
+	Enabled       bool
 }
 
 // NormalizeConflict maps operator input onto skip|overwrite|rename.
