@@ -1075,6 +1075,24 @@
       "group_label": null,
       "next_step": "Gộp sau PR 204; PO duyệt rồi đưa lên cả hai gateway",
       "note": "Tạo hoặc sửa connector bị từ chối thì connector đang chạy và khoá đã lưu giữ nguyên; biến môi trường của gateway chỉ người vận hành dùng được"
+    },
+    {
+      "id": "#206",
+      "title": "fix(connector): let only gateway operators choose a command connector",
+      "column": "review",
+      "owner": "admatrixmdp",
+      "url": "https://github.com/admatrixorg/goso/pull/206",
+      "kind": "pr",
+      "stream": "sua-loi",
+      "spec": "",
+      "head": "fix/connector-command-operators-only",
+      "mergeable": "",
+      "status": "Chờ PR 201, PR 202, PR 203, PR 204, PR 205, CI và PO duyệt",
+      "bottleneck": false,
+      "group": null,
+      "group_label": null,
+      "next_step": "Gộp sau PR 205; PO duyệt rồi đưa lên cả hai gateway",
+      "note": "Chỉ người vận hành gateway được thêm connector chạy lệnh, đổi lệnh hoặc nhập nó từ gói dữ liệu"
     }
   ]
 }
